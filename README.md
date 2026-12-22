@@ -1,0 +1,159 @@
+# Latchkey
+
+**Who still has a key to your Stellar wallet?** Latchkey shows every app and AI agent that can still
+take your coins, and takes their keys back with one signature.
+
+**Live:** https://latchkey-plum.vercel.app
+
+<p>
+  <a href="https://latchkey-plum.vercel.app"><img src="docs/img/home.jpg" width="49%" alt="Home: the question, a ring of keys cut from real apps, and a field for any wallet address"></a>
+  <a href="https://latchkey-plum.vercel.app/#/mine"><img src="docs/img/keys.jpg" width="49%" alt="Your keys: three apps on the ring, two in red to take back, one in black to keep"></a>
+</p>
+
+When you use a swap, a game or a shopping agent, you often approve it first: "you may take up to 5,000
+USDC". You sign once. After that the app can take those coins at any moment, without asking you again,
+until the approval runs out. On Stellar that can be 180 days. Closing the tab changes nothing.
+
+On December 22, 2026 we read a week of approvals on mainnet. **4,947 USDC approvals from that week
+were still open, and $912,259 could be taken from 3,741 wallets with no new signature.** Most of these
+approvals are normal: apps need them to work. But their owners should be able to see them, and to
+close the ones they are done with. `node scripts/scan-network.mjs` counts it again.
+
+AI agents make this more urgent. An agent that pays for you holds exactly this kind of key.
+
+## Check it in two minutes
+
+**Open the [demo](https://latchkey-plum.vercel.app/#/demo).** One button takes you through the whole
+story, live on testnet: a wallet approves three apps, a stranger makes one of them take coins, one
+signature closes all three, and the next attempt is refused. Nothing to install, nothing to connect.
+
+**Or look at a run that already happened:**
+
+1. [A stranger makes an app take 1,000 XLM](https://stellar.expert/explorer/testnet/tx/1653ff04c947078bbfe8ce7a44b1f4fe380ba105f15f97365b659fe674a0bb0c)
+   from a wallet that approved it earlier. The only signature is the stranger's.
+2. [The owner closes three approvals](https://stellar.expert/explorer/testnet/tx/7a14b7a9d85284dcb17a99eeb0c66b7ee3e4f97261190930bf58d441b8b15f46):
+   one transaction, one signature, 0.0014 XLM in fees. The app's next attempt is refused.
+3. [Another owner lowers one approval](https://stellar.expert/explorer/testnet/tx/d7ac8181b8360c5152c2e273dd247421197a97eb787caabce1c6ae2f3b7bce02)
+   from 5,000 to 12.5 XLM instead of closing it.
+
+## How it works
+
+**Finding the keys.** The network keeps no list of approvals by wallet, so Latchkey searches in three
+ways at once:
+
+- `approve` events of the last 7 days, which is as far back as public servers keep them;
+- the wallet's own transactions, for approvals up to 180 days old;
+- a direct question to the ledger about every app and coin seen with an approval on mainnet.
+
+Then it reads each approval from the ledger, so only what is open right now is shown, with what the
+app could take today. If a search fails or an approval can't be read, the page says so. "Nothing
+found" and "could not look" are different answers.
+
+**Taking them back.** One Soroban transaction holds one contract call, so closing ten approvals by hand
+means ten transactions and ten signatures. The Latchkey contract closes up to 20 in one call:
+
+| Function | What it does | Signature |
+| --- | --- | --- |
+| `close(owner, permits)` | Sets every approval in the list to zero and reads each one back. A token that fails is reported and skipped. | owner |
+| `lower(owner, permit, keep, until)` | Makes one approval smaller. Refuses unless `keep` is below what the app has left at that moment. | owner |
+| `check(owner, permits)` | What each approval can take right now. | none, read-only |
+
+The contract holds no coins, stores nothing, and has no admin and no upgrade function.
+
+**Before you sign.** Closing an approval calls the token, and a token can be hostile: it can slip a
+transfer of your other coins into the same signature. The site reads the whole request first and stops
+unless it holds exactly the approvals you picked, set to zero, and nothing else. The attack, the check
+and what is left over are in the **[threat model](docs/threat-model.md)**.
+
+## The site
+
+| Page | Network | What you do there |
+| --- | --- | --- |
+| **[Check a wallet](https://latchkey-plum.vercel.app/#/check)** | mainnet, read-only | Paste any address and see who has a key to it. Nothing to connect, nothing to sign. |
+| **[Your keys](https://latchkey-plum.vercel.app/#/mine)** | testnet | Connect a wallet, pick keys, take them back with one signature, or lower a limit. |
+| **[Demo](https://latchkey-plum.vercel.app/#/demo)** | testnet | Approve three apps, watch a stranger use one, close all three, watch it fail. |
+
+*Your keys* works with a test wallet made in the browser (nothing to install) and with Varial
+(formerly Freighter), xBull, Albedo, Hana and Rabet. So far it has been run from start to finish with
+the test wallet only.
+
+There is no server of ours, no account and no analytics. The site talks to public Stellar servers
+directly.
+
+## On testnet
+
+| Contract | Address |
+| --- | --- |
+| Latchkey | [`CAA3SNOEBB5IA4ATALQR2PBTCEB6KLZTD2MMFGQXYSELDEVPHKNLJUHR`](https://stellar.expert/explorer/testnet/contract/CAA3SNOEBB5IA4ATALQR2PBTCEB6KLZTD2MMFGQXYSELDEVPHKNLJUHR) |
+| Demo app "AI shopping agent" | [`CCL6L7YA6NDSO3GXE4LCESBYZQ6NUOXZ2SGN4TJSYDCW5MPMVCUUXAG3`](https://stellar.expert/explorer/testnet/contract/CCL6L7YA6NDSO3GXE4LCESBYZQ6NUOXZ2SGN4TJSYDCW5MPMVCUUXAG3) |
+| Demo app "Swap app" | [`CBYQPAZEBL3XCOLO4F64TBTMRTHOCJINQMEJX3W6EFD3PFOTVGGV4NWN`](https://stellar.expert/explorer/testnet/contract/CBYQPAZEBL3XCOLO4F64TBTMRTHOCJINQMEJX3W6EFD3PFOTVGGV4NWN) |
+| Demo app "Old game" | [`CCYFXNEJF5XSOV5LPLP7O2OTMXZBRRFHSZU4LCVGEHM7NOJFG5YGURMS`](https://stellar.expert/explorer/testnet/contract/CCYFXNEJF5XSOV5LPLP7O2OTMXZBRRFHSZU4LCVGEHM7NOJFG5YGURMS) |
+
+The demo apps are ours. They stand in for apps you once approved, and work with testnet XLM only.
+Addresses and wasm hashes are in [`deployments/testnet.json`](deployments/testnet.json), and the hash
+of a local build matches the contract on chain.
+
+## Run it yourself
+
+The site, with Node 22.12 or newer. The last command prints the address to open:
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+Its checks, also in `web/`:
+
+```bash
+npm test
+npm run test:demo
+npm run test:keys
+```
+
+`npm test` runs 37 tests on what stands around the signature. The other two walk the demo and the
+*Your keys* page live on testnet, about 40 seconds each, with fresh wallets from the faucet.
+
+The contracts, with Rust and [Stellar CLI](https://developers.stellar.org/docs/tools/cli):
+
+```bash
+stellar contract build
+cargo test
+```
+
+There are 20 contract tests, each named after what it proves. One more is skipped by default: it closes
+the 10 real approvals of a mainnet wallet on a local copy of the ledger (one signature, 4.1 million
+instructions of the 400 million allowed). How to run it is at the top of
+[`mainnet_copy.rs`](contracts/latchkey/tests/mainnet_copy.rs).
+
+Your own copy on testnet, with a [Stellar CLI identity](https://developers.stellar.org/docs/tools/cli/cookbook/stellar-keys)
+that has testnet XLM, and a second one to play the stranger:
+
+```bash
+scripts/deploy-testnet.sh <owner>
+scripts/e2e-testnet.sh <owner> <stranger>
+```
+
+## What it can't do yet
+
+- **Mainnet is read-only.** Closing and lowering work on testnet. The contract has had no audit.
+- **One kind of key can escape the search:** older than 7 days, sent by an app on your behalf, to an
+  app nobody else approved this week.
+- **It can't bring coins back.** Closing stops the next withdrawal, not the last one.
+- **It sees approvals only,** not extra signers on your account, smart wallet rules, or coins already
+  deposited in an app.
+
+## Repository
+
+```
+contracts/latchkey   the contract: close, lower, check
+contracts/demo-app   a stand-in for an app you once approved, testnet only
+web                  the site (React, Vite), its tests, and the check before signing
+scripts              testnet deploy and end-to-end run, the mainnet count
+deployments          testnet addresses and wasm hashes
+docs                 threat model
+```
+
+## License
+
+[MIT](LICENSE)

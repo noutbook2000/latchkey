@@ -1,0 +1,109 @@
+# Threat model
+
+What could go wrong when you use Latchkey, what stops it, what is left over, and where it is tested.
+This covers the contract on testnet
+([`CAA3SNOE…LJUHR`](https://stellar.expert/explorer/testnet/contract/CAA3SNOEBB5IA4ATALQR2PBTCEB6KLZTD2MMFGQXYSELDEVPHKNLJUHR))
+and the site. Nothing here has been audited.
+
+## What Latchkey may do
+
+The contract holds no coins, stores nothing, and has no admin and no upgrade function. It can do two
+things, each only with the owner's signature:
+
+- `close` sets approvals to zero;
+- `lower` makes one approval smaller, never bigger and never zero.
+
+So the worst a bug in the contract could do by itself is leave an approval open. The real danger is
+the signature: closing an approval means calling the token, and a token is somebody else's code.
+
+## The signature
+
+A Soroban signature covers a tree of calls. For three approvals the honest tree is
+
+```
+close(owner, 3 approvals)
+  approve(owner, app 1, 0, 0)
+  approve(owner, app 2, 0, 0)
+  approve(owner, app 3, 0, 0)
+```
+
+The tree comes from a simulation, and any token in the list can add to it. A rogue token's `approve`
+can ask for `transfer(owner, thief, everything)` of a different coin, such as USDC. Signed as it
+comes, that transfer goes through: the test `a_rogue_token_cannot_reach_other_coins` does exactly
+that in its last step, and the coins are gone.
+
+That is why the site reads the tree before the wallet sees it
+([`guard.ts`](../web/src/lib/guard.ts)). It must hold one Latchkey call for this owner and, under it,
+only `approve(owner, app, 0, 0)` for pairs that were on the list, with nothing below them. Anything
+else stops the request, and the wallet is never asked. `lower` and the demo approvals have the same
+check, down to the exact amount and end date. A network fee above 1 XLM is refused too.
+
+## Threats
+
+| Threat | What stops it | What is left over | Tested by |
+| --- | --- | --- | --- |
+| **A rogue token** asks for more than closing its approval | The check above. In the contract, a signature for zero approvals gives a token no way to move anything else. | A site other than this one may skip the check. Read what your wallet shows. | `a_rogue_token_cannot_reach_other_coins`, `the_signature_covers_only_approvals_of_zero`; site: 28 cases in `guard.test.ts` |
+| **A fake token puts itself on your list.** Anyone can deploy a token that says you approved something, under any name, "USDC" included | It can't take real coins: an approval works only inside its own token. Dollars are added up by contract address, never by name. | The row shows the name the token gave itself. Look at the contract before you trust a name. | |
+| **One bad token blocks the whole list.** It asks for too much, or never finishes: running out of budget is the one failure a contract can't catch | The site tries each approval alone, with nothing to sign, names the ones at fault and unticks them. The rest close on the next press. A lost connection is never blamed on a token. | That approval stays open. It is an approval of the bad token itself, not of your other coins. | `a_token_that_never_stops_fails_the_whole_call`; site: `names the tokens that spoil the list, and signs nothing`, `never blames a token for a lost connection` |
+| **A token fails or lies** while closing | Every approval is closed on its own and read back. If the token still reports an allowance, the answer is `Failed`, not `Closed`, and the others close. | A token that lies in both answers can't be told from an honest one. Only its own coins are at stake. | `a_broken_token_does_not_keep_the_others_open`, `a_token_that_only_pretends_to_close_is_reported` |
+| **Someone else** closes or lowers your approvals | Both functions need the owner's signature. | None known. | `nobody_else_can_close_or_lower` |
+| **An app hurries** and takes coins while you are closing | Nothing can. Until the transaction lands, the approval is open. | A transaction takes a few seconds. What was taken before it does not come back. | |
+| **Lowering gives an app a second helping.** You see 500 left, the app takes 450, and "lower to 100" would hand it 50 more | `lower` reads the allowance in the same call and refuses unless the new limit is below what is left. | None known. | `lower_never_hands_back_what_was_already_spent`, `lower_only_ever_goes_down` |
+| **The signature no longer fits** when the network runs it, a few seconds after signing | Nothing the owner signs depends on the ledger number or the time. | None known. See [Fixed while building](#fixed-while-building). | `the_signature_still_fits_in_a_later_ledger` |
+| **An approval is missed** and the page looks clean | Three searches run side by side: a week of `approve` events, the wallet's own transactions, and a direct question about every app seen holding approvals. What could not be searched or read is named on the page. | One kind can escape: older than 7 days, sent by an app for you, to an app nobody else used this week. The page says so. In a very busy wallet, only the last 2,000 transactions are read, and the page says that too. | compared by hand with approvals already known from mainnet events: none that was still open was missed |
+| **A public server lies** about the ledger | On mainnet, three servers from different operators take turns, so one that is down does not matter. | Their answers are not compared. A server that hides an approval could make a wallet look clean. It can't get more signed than the page shows: the check reads the request itself. | |
+| **The site is replaced** by someone else's code | The site is static files, with no server of its own. Your wallet shows the calls it signs. | A changed site can ask for anything and skip its own check. The wallet's screen is the last line. | |
+| **The test wallet's key** leaks | It is made for testnet, holds play money, and the site signs nothing on mainnet. | The key sits in the browser's local storage, where any script on the page could read it. Don't send real coins to it. | |
+| **Your address** is seen | There are no accounts and no analytics. The address you check stays after the `#` in the link, which browsers don't send to the site's host. | The public Stellar servers that answer the search see it, together with your IP address. | |
+| **The demo apps** are taken for real ones | They exist on testnet only. Anyone can make them take coins from a wallet that approved them, which is the point of the demo, and anyone can make them give everything back to its owner. | None of this would exist on mainnet. | `takes_nothing_without_an_approval`, `gives_everything_back_once_and_only_to_the_owner` |
+
+## What Latchkey does not see
+
+An approval is one way to let others at your coins. These are others, and Latchkey says nothing about
+them:
+
+- **signers** added to your account, and the rules of a smart wallet;
+- **coins already inside an app**: deposits, pool shares, open orders;
+- **transactions you signed** that someone is still holding.
+
+An open approval is not proof of anything bad, either. Most apps need one to work.
+
+## Known limits
+
+1. **It can't undo.** Closing stops the next withdrawal, not the last one.
+2. **Twenty at a time.** A longer list takes more than one signature.
+3. **Mainnet is read-only for now.** Closing and lowering work on testnet.
+4. **No audit.**
+
+## Fixed while building
+
+- **The first contract could not close anything on chain.** It passed the current ledger number to
+  `approve` as the end date. The owner signed ledger 6,377,541, the transaction ran in 6,377,542, and
+  the two no longer matched. The transaction
+  [went through](https://stellar.expert/explorer/testnet/tx/fdfeba6b61471a1da7b92bf30da64394d3cc767a574d31d34b54e058cf44308b),
+  but every approval in it came back as `Failed`. Unit tests had passed, because in a test nothing
+  happens between signing and running. Now the end date of a closed approval is the constant 0, and
+  the test `the_signature_still_fits_in_a_later_ledger` runs a signature in a later ledger. There is
+  no upgrade function, so the fix is a new contract.
+- **"Nothing to take" when nobody had looked.** A balance that could not be read counted as zero, so
+  a slow server made a wallet look safe. Now it counts as unread, and the page says so.
+- **"Refused" when the network was down.** The demo showed any error as proof that the app had lost
+  its key. Now only the token's own answer, error 9, counts.
+- **One bad token could keep the whole list open**, and the page did not say which. Found while
+  writing this document; see the third row of the table.
+- **The demo approvals skipped the check** that everything else goes through. Found the same way.
+
+## How it was checked
+
+- **20 contract tests**, 17 for Latchkey and 3 for the demo app. The coins in them are real Stellar
+  Asset Contracts, the code that runs USDC on mainnet; the rogue tokens are written for the tests.
+- **A real wallet, on a copy.** [`mainnet_copy.rs`](../contracts/latchkey/tests/mainnet_copy.rs) loads
+  the ledger entries of one mainnet wallet and closes its 10 real approvals with the built wasm, on
+  this machine only: one signature, every approval at zero, every balance untouched, 4.1 million
+  instructions of the 400 million a transaction may use.
+- **37 site tests** on what stands around the signature, and two live runs on testnet
+  (`npm run test:demo`, `npm run test:keys`).
+- **Breaking it on purpose.** Nine changes that should be caught were made one at a time, five in the
+  contract and four in the site's check. The tests failed on every one.
+- **Not checked:** wallet extensions. Everything above ran with the test wallet, which signs the same
+  requests without a window of its own.
