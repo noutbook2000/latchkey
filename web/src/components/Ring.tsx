@@ -1,17 +1,28 @@
 // The key ring. Each key is a small pendulum: it swings when the pointer brushes past, when the page
-// scrolls, and when it is hung up. A closed approval falls off.
-import { useEffect, useRef } from 'react';
+// scrolls, and when it is hung up. A key in use turns. A closed approval falls off.
+import { useLayoutEffect, useRef } from 'react';
 import { KEY_LENGTH, KeyArt } from './Key';
 
-export type RingKey = { id: string; tone: 'ink' | 'paper' | 'red'; gone?: boolean; label?: string };
+export type RingKey = {
+  id: string;
+  tone: 'ink' | 'paper' | 'red';
+  gone?: boolean;
+  label?: string;
+  /** Being used right now. */
+  turning?: boolean;
+  /** The address it is cut from, when that is not its id. */
+  cut?: string;
+};
 
 const R = 118;
 const CY = 30;
-const TOP = -420; // the cord goes up past the edge of the screen
+const TOP = -1_400; // the cord goes up past the edge of the screen
 const FALL = 1_500;
+const FULL_TURN = 2 * Math.PI;
+const BETWEEN = 7; // frames from one key to the next when several are hung up at once
 const COLOR = { ink: 'var(--ink)', paper: 'var(--paper)', red: 'var(--red)' };
 
-type Body = { rest: number; a: number; v: number; y: number; vy: number; spin: number };
+type Body = { rest: number; a: number; v: number; y: number; vy: number; spin: number; turn: number; wait: number };
 
 export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, className }: {
   keys: RingKey[];
@@ -32,13 +43,15 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
   const spread = Math.min(62, 26 * (keys.length - 1));
   const place = (i: number) => (keys.length > 1 ? (i / (keys.length - 1) - 0.5) * 2 * spread : 0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
     let before = 0;
     const draw = () => {
       for (const [id, b] of bodies.current) {
-        nodes.current.get(id)?.setAttribute('transform', `translate(0 ${b.y.toFixed(1)}) rotate(${b.a.toFixed(2)})`);
+        const node = nodes.current.get(id);
+        node?.setAttribute('visibility', b.wait > 0 ? 'hidden' : 'visible');
+        node?.setAttribute('transform', `translate(0 ${b.y.toFixed(1)}) rotate(${b.a.toFixed(2)}) scale(${Math.cos(b.turn).toFixed(3)} 1)`);
       }
     };
     const tick = (now: number) => {
@@ -48,6 +61,17 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
       for (const k of list.current) {
         const b = bodies.current.get(k.id);
         if (!b) continue;
+        if (b.wait > 0) {
+          b.wait -= dt;
+          moving = true;
+          continue;
+        }
+        if (k.turning || b.turn > 0) {
+          const turn = b.turn + 0.1 * dt;
+          // Let go, it still finishes the turn it is in.
+          b.turn = k.turning || turn % FULL_TURN > b.turn % FULL_TURN ? turn : 0;
+          moving = true;
+        }
         if (k.gone) {
           if (b.y > FALL) continue;
           b.vy += 1.1 * dt;
@@ -67,7 +91,7 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
       if (calm) {
         for (const k of list.current) {
           const b = bodies.current.get(k.id);
-          if (b) Object.assign(b, { a: b.rest, y: k.gone ? FALL + 1 : 0 });
+          if (b) Object.assign(b, { a: b.rest, y: k.gone ? FALL + 1 : 0, wait: 0 });
         }
         return draw();
       }
@@ -101,15 +125,16 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
     };
   }, []);
 
-  // New keys swing in, closed ones let go.
-  useEffect(() => {
+  // New keys swing in one after another, closed ones let go.
+  useLayoutEffect(() => {
     const ids = new Set(keys.map((k) => k.id));
     for (const id of bodies.current.keys()) if (!ids.has(id)) bodies.current.delete(id);
+    let added = 0;
     keys.forEach((k, i) => {
       const rest = -place(i) * 0.72;
       const b = bodies.current.get(k.id);
       if (b) b.rest = rest;
-      else bodies.current.set(k.id, { rest, a: rest + 34, v: 0, y: 0, vy: -7 - ((i * 5) % 4), spin: (i % 2 ? 1 : -1) * (1.2 + ((i * 3) % 4) * 0.5) });
+      else bodies.current.set(k.id, { rest, a: rest + 34, v: 0, y: 0, vy: -7 - ((i * 5) % 4), spin: (i % 2 ? 1 : -1) * (1.2 + ((i * 3) % 4) * 0.5), turn: 0, wait: added++ * BETWEEN });
     });
     wake.current();
   });
@@ -121,7 +146,7 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
       {keys.map((k, i) => {
         const t = (place(i) * Math.PI) / 180;
         return (
-          <g key={k.id} transform={`translate(${R * Math.sin(t)} ${CY + R * Math.cos(t)})`}>
+          <g key={k.id} data-key={k.id} transform={`translate(${R * Math.sin(t)} ${CY + R * Math.cos(t)})`}>
             <g
               ref={(n) => {
                 if (n) nodes.current.set(k.id, n);
@@ -131,7 +156,7 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
               onPointerEnter={() => onHover?.(k.id)}
               onPointerLeave={() => onHover?.(null)}
             >
-              <KeyArt seed={k.id} ground={ground} />
+              <KeyArt seed={k.cut ?? k.id} ground={ground} />
             </g>
           </g>
         );

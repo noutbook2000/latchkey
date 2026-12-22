@@ -23,6 +23,16 @@ export const MAINNET = {
 
 export type KnownApp = { spender: string; name?: string; open: number; usd: number; tokens: string[] };
 
+/** Something to look at without an address of your own. A protocol's contract, not a person's wallet. */
+export const EXAMPLE = { address: 'CAHCUKBPTW5DR5RNXOHCTJD5U76A6EEZXYZAQFRQEEQRXQ3CRUZ6Z3MO', name: 'BLNT V3 Backstop' };
+
+const REPO = 'https://github.com/noutbook2000/latchkey';
+export const INSIDE = {
+  code: REPO,
+  threats: `${REPO}/blob/main/docs/threat-model.md`,
+  contract: `${TESTNET.explorer}/contract/${TESTNET.latchkey}`,
+};
+
 /** What scripts/scan-network.mjs saw on mainnet. */
 export const NETWORK = network as {
   asOf: string;

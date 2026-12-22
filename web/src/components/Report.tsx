@@ -1,6 +1,8 @@
 // The pieces every list of keys is made of, on mainnet and on testnet.
+import { useEffect, useState } from 'react';
 import type { Approval, Report, Source } from '../lib/approvals';
 import { and, coins, day, shortAddress } from '../lib/format';
+import { Ring } from './Ring';
 
 const SEARCHES: Record<Source, string> = {
   recent: 'Approvals from the last 7 days',
@@ -8,10 +10,18 @@ const SEARCHES: Record<Source, string> = {
   known: 'Every app seen with a key this week',
 };
 
-export function Searching({ done, known = SEARCHES.known }: { done: Source[]; known?: string }) {
+/** While it looks, one key on the ring keeps changing: each cut is one of the `apps` it asks about. */
+export function Searching({ done, apps, known = SEARCHES.known }: { done: Source[]; apps: string[]; known?: string }) {
+  const [cut, setCut] = useState(0);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => setCut((c) => c + 1), 170);
+    return () => clearInterval(timer);
+  }, []);
   const lines = { ...SEARCHES, known };
   return (
-    <main className="check empty" aria-live="polite">
+    <main className="check empty searching" aria-live="polite">
+      <Ring className="check-ring" keys={[{ id: 'looking', cut: apps[cut % apps.length], tone: 'paper' }]} ground="var(--pink)" />
       <h1>
         Looking
         <br />

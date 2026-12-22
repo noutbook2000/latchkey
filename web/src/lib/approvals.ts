@@ -286,9 +286,13 @@ export async function findApprovals(address: string, onDone: (s: Source) => void
       },
     ];
   });
-  approvals.sort((a, b) => Number(b.isDollar) - Number(a.isDollar) || b.reach - a.reach);
+  approvals.sort(byDanger);
   return { address, approvals, failed, unread, historyCut: past.cut };
 }
+
+/** What can be taken right now comes first, dollars before other coins, then the larger amount. */
+export const byDanger = (a: Pick<Approval, 'reach' | 'isDollar'>, b: Pick<Approval, 'reach' | 'isDollar'>) =>
+  Number(b.reach > 0) - Number(a.reach > 0) || Number(b.isDollar) - Number(a.isDollar) || b.reach - a.reach;
 
 /** What all approvals together could take now. Two apps can't take the same coin twice. */
 export function totalReach(approvals: Approval[]) {

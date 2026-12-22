@@ -8,6 +8,8 @@ import { and, coins, day, shortAddress } from '../lib/format';
 import { closeKeys, explain, fund, giveKey, isFunded, lowerKey, MOST_AT_ONCE, SpoiledBy, toUnits } from '../lib/latchkey';
 import { connectWallet, disconnect, installed, pickTestWallet, resumeWallet, WalletMissing, WALLETS, type Wallet, type WalletId } from '../lib/wallet';
 
+const DEMO_APPS = TESTNET.apps.map((a) => a.id);
+
 export function Mine() {
   const [wallet, setWallet] = useState<Wallet | null | undefined>(undefined);
   useEffect(() => {
@@ -219,7 +221,7 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
     );
   }
 
-  if (!report) return <Searching done={done} known="The three demo apps" />;
+  if (!report) return <Searching done={done} apps={DEMO_APPS} known="The three demo apps" />;
 
   const list = report.approvals;
   const chosen = list.filter((a) => !kept.has(idOf(a)));

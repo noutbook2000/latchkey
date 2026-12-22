@@ -3,10 +3,11 @@ import { AddressForm } from '../components/AddressForm';
 import { Ring, type RingKey } from '../components/Ring';
 import { Doubts, doubtsOf, idOf, KeyWords, Searching } from '../components/Report';
 import { findApprovals, parseAddress, totalReach, type Report, type Source } from '../lib/approvals';
-import { MAINNET } from '../lib/config';
+import { EXAMPLE, MAINNET, NETWORK } from '../lib/config';
 import { and, coins, shortAddress } from '../lib/format';
 
 const ON_RING = 9;
+const APPS = NETWORK.apps.map((a) => a.spender);
 
 export function Check({ address }: { address: string }) {
   if (!parseAddress(address)) {
@@ -60,7 +61,7 @@ function Search({ address }: { address: string }) {
     );
   }
   if (!report) {
-    return <Searching done={done} />;
+    return <Searching done={done} apps={APPS} />;
   }
   return <Result report={report} again={() => setRound(round + 1)} />;
 }
@@ -70,6 +71,7 @@ function Result({ report, again }: { report: Report; again: () => void }) {
   const list = report.approvals;
   const whoseWallet = (
     <>
+      {report.address === EXAMPLE.address && `An everyday example: ${EXAMPLE.name}, a protocol’s contract. Its own pools hold the keys. `}
       Wallet{' '}
       <a href={`${MAINNET.explorer}/${report.address[0] === 'C' ? 'contract' : 'account'}/${report.address}`} target="_blank" rel="noreferrer">
         {shortAddress(report.address)}

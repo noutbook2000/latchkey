@@ -3,7 +3,7 @@ import { AddressForm } from '../components/AddressForm';
 import { KeyArt } from '../components/Key';
 import { Ring, type RingKey } from '../components/Ring';
 import { Wall } from '../components/Wall';
-import { NETWORK } from '../lib/config';
+import { INSIDE, NETWORK } from '../lib/config';
 import { day, whole } from '../lib/format';
 
 /** Real apps that hold approvals on mainnet right now, cut into keys. */
@@ -32,6 +32,7 @@ export function Home() {
       </section>
       <Story />
       <Network />
+      <Inside />
       <Close />
     </main>
   );
@@ -116,6 +117,49 @@ function Network() {
       </p>
       <Wall total={NETWORK.open} oneApp={top.open} />
       <p className="lead">Most of these keys are normal: apps need them to work. You should still know who has yours.</p>
+    </section>
+  );
+}
+
+/** Where to check what this site says about itself. The keyhole opens as the section arrives. */
+function Inside() {
+  const ref = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const seen = new IntersectionObserver(([e]) => setOpen(e.isIntersecting), { threshold: 0.45 });
+    seen.observe(ref.current!);
+    return () => seen.disconnect();
+  }, []);
+  return (
+    <section className={`inside ${open ? 'open' : ''}`} ref={ref}>
+      <svg viewBox="0 0 100 180" className="inside-hole" aria-hidden="true">
+        <path d="M50 8a42 42 0 0 1 21 78l13 86H16l13-86A42 42 0 0 1 50 8Z" fill="var(--pink)" />
+      </svg>
+      <h2>
+        Don’t trust us.
+        <br />
+        Look inside.
+      </h2>
+      <ul>
+        <li>
+          <a href={INSIDE.code} target="_blank" rel="noreferrer">
+            Read the code
+          </a>
+          <p>The contract, this site and the tests are all public.</p>
+        </li>
+        <li>
+          <a href={INSIDE.contract} target="_blank" rel="noreferrer">
+            Open the contract
+          </a>
+          <p>It holds no coins, has no owner and can never be changed.</p>
+        </li>
+        <li>
+          <a href={INSIDE.threats} target="_blank" rel="noreferrer">
+            See what could go wrong
+          </a>
+          <p>Every threat we know of, what stops it and what does not.</p>
+        </li>
+      </ul>
     </section>
   );
 }

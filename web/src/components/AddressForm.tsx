@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { parseAddress } from '../lib/approvals';
+import { EXAMPLE } from '../lib/config';
 
 /** Paste a mainnet address, go to its report. Only looks: nothing to connect or sign. */
 export function AddressForm({ start = '' }: { start?: string }) {
@@ -32,6 +33,9 @@ export function AddressForm({ start = '' }: { start?: string }) {
         <button className="btn" type="submit">
           Check
         </button>
+        <a className="btn plain" href={`#/check/${EXAMPLE.address}`}>
+          See an example
+        </a>
       </div>
       <p id="address-note" className={wrong ? 'wrong' : ''} role={wrong ? 'alert' : undefined}>
         {wrong ? 'That is not a Stellar address. It starts with G or C and has 56 characters.' : 'Only looks. Nothing to connect, nothing to sign.'}

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Account, scValToNative, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
+import { byDanger } from '../src/lib/approvals';
 import { TESTNET, testnet } from '../src/lib/config';
 import { UnsafeRequest, type Permit } from '../src/lib/guard';
 import { closeKeys, explain, giveKey, lowerKey, SpoiledBy, toUnits } from '../src/lib/latchkey';
@@ -96,4 +97,12 @@ test('errors are told in words', () => {
   assert.match(explain(new ContractError('HostError: Error(Contract, #3)')), /less than that left/);
   assert.match(explain(new ContractError('HostError: Error(Auth, InvalidAction)')), /refused it/);
   assert.match(explain(new Error('Pop-up blocked: the browser did not open the wallet’s window.')), /pop-ups/);
+});
+
+test('the approval that can take coins now is listed before the ones that cannot', () => {
+  const empty = { reach: 0, isDollar: true };
+  const other = { reach: 9.7, isDollar: false };
+  const small = { reach: 2, isDollar: true };
+  const large = { reach: 50, isDollar: true };
+  assert.deepEqual([empty, other, small, large].sort(byDanger), [large, small, other, empty]);
 });

@@ -101,7 +101,7 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
   the ledger entries of one mainnet wallet and closes its 10 real approvals with the built wasm, on
   this machine only: one signature, every approval at zero, every balance untouched, 4.1 million
   instructions of the 400 million a transaction may use.
-- **37 site tests** on what stands around the signature, and two live runs on testnet
+- **38 site tests** on what stands around the signature, and two live runs on testnet
   (`npm run test:demo`, `npm run test:keys`).
 - **Breaking it on purpose.** Nine changes that should be caught were made one at a time, five in the
   contract and four in the site's check. The tests failed on every one.

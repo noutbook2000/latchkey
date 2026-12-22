@@ -1,5 +1,6 @@
 // The live demo: one screen, one button. Every press is a real testnet transaction.
 import { useEffect, useRef, useState } from 'react';
+import { Balance } from '../components/Balance';
 import { Ring, type RingKey } from '../components/Ring';
 import { APPROVED, APPS, DemoRun, TAKEN } from '../lib/demo';
 import { TESTNET } from '../lib/config';
@@ -20,7 +21,7 @@ const TEXT: Record<Step, { title: string; text: string; button: string }> = {
     button: 'Let one use its key',
   },
   taken: {
-    title: `${TAKEN} XLM gone.`,
+    title: `${whole(TAKEN)} XLM gone.`,
     text: `You signed nothing. A stranger’s wallet told the ${APPS[AGENT].name} to take your coins, and the key you gave it was enough.`,
     button: 'Take all keys back',
   },
@@ -122,6 +123,7 @@ export function Demo() {
     id: a.id,
     label: a.name,
     gone,
+    turning: i === AGENT && step === 'approved' && !!busy,
     // The key that was used has to stand out, on pink and on red.
     tone: i !== AGENT ? 'ink' : step === 'taken' ? 'paper' : 'red',
   }));
@@ -150,11 +152,7 @@ export function Demo() {
       </div>
       <div className="demo-side">
         <p className="demo-balance">
-          {balance !== null && (
-            <>
-              <b>{whole(balance)}</b> XLM in your wallet
-            </>
-          )}
+          {balance !== null && <Balance value={balance} to={APPS[AGENT].id} />}
         </p>
         {txs.length > 0 && (
           <details>

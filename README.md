@@ -69,7 +69,7 @@ and what is left over are in the **[threat model](docs/threat-model.md)**.
 
 | Page | Network | What you do there |
 | --- | --- | --- |
-| **[Check a wallet](https://latchkey-plum.vercel.app/#/check)** | mainnet, read-only | Paste any address and see who has a key to it. Nothing to connect, nothing to sign. |
+| **[Check a wallet](https://latchkey-plum.vercel.app/#/check)** | mainnet, read-only | Paste any address and see who has a key to it. Nothing to connect, nothing to sign. No address at hand? [Here is one](https://latchkey-plum.vercel.app/#/check/CAHCUKBPTW5DR5RNXOHCTJD5U76A6EEZXYZAQFRQEEQRXQ3CRUZ6Z3MO): a protocol's contract with two keys out. |
 | **[Your keys](https://latchkey-plum.vercel.app/#/mine)** | testnet | Connect a wallet, pick keys, take them back with one signature, or lower a limit. |
 | **[Demo](https://latchkey-plum.vercel.app/#/demo)** | testnet | Approve three apps, watch a stranger use one, close all three, watch it fail. |
 
@@ -111,7 +111,7 @@ npm run test:demo
 npm run test:keys
 ```
 
-`npm test` runs 37 tests on what stands around the signature. The other two walk the demo and the
+`npm test` runs 38 tests on what stands around the signature. The other two walk the demo and the
 *Your keys* page live on testnet, about 40 seconds each, with fresh wallets from the faucet.
 
 The contracts, with Rust and [Stellar CLI](https://developers.stellar.org/docs/tools/cli):
