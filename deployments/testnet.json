@@ -1,0 +1,24 @@
+{
+  "network": "testnet",
+  "deployedAt": "2026-12-22T03:52:38Z",
+  "latchkey": "CAA3SNOEBB5IA4ATALQR2PBTCEB6KLZTD2MMFGQXYSELDEVPHKNLJUHR",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "apps": [
+    {
+      "name": "AI shopping agent",
+      "id": "CCL6L7YA6NDSO3GXE4LCESBYZQ6NUOXZ2SGN4TJSYDCW5MPMVCUUXAG3"
+    },
+    {
+      "name": "Swap app",
+      "id": "CBYQPAZEBL3XCOLO4F64TBTMRTHOCJINQMEJX3W6EFD3PFOTVGGV4NWN"
+    },
+    {
+      "name": "Old game",
+      "id": "CCYFXNEJF5XSOV5LPLP7O2OTMXZBRRFHSZU4LCVGEHM7NOJFG5YGURMS"
+    }
+  ],
+  "wasm": {
+    "latchkey": "f1d4ebab1abcb8ab3aa230c8a4724f151f4bcf76ca74b3176deae3fc56c15247",
+    "demo_app": "8ef21b5e3183441122bea8576eb274e320a27f8d4fc6c613f2cde67a021f822f"
+  }
+}
