@@ -1,0 +1,76 @@
+// The pieces every list of keys is made of, on mainnet and on testnet.
+import type { Approval, Report, Source } from '../lib/approvals';
+import { and, coins, day, shortAddress } from '../lib/format';
+
+const SEARCHES: Record<Source, string> = {
+  recent: 'Approvals from the last 7 days',
+  history: 'This wallet’s own transactions',
+  known: 'Every app seen with a key this week',
+};
+
+export function Searching({ done, known = SEARCHES.known }: { done: Source[]; known?: string }) {
+  const lines = { ...SEARCHES, known };
+  return (
+    <main className="check empty" aria-live="polite">
+      <h1>
+        Looking
+        <br />
+        for keys
+      </h1>
+      <ul className="searches">
+        {(Object.keys(lines) as Source[]).map((s) => (
+          <li key={s} className={done.includes(s) ? 'done' : ''}>
+            {lines[s]}
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+/** What this report can't vouch for, in words. */
+export function doubtsOf({ failed, unread, historyCut }: Report): string[] {
+  return [
+    failed.length > 0 && `One search did not answer (${and(failed.map((f) => SEARCHES[f].toLowerCase()))}), so some keys may be missing.`,
+    unread > 0 && `${unread === 1 ? 'One approval' : `${unread} approvals`} could not be read, so ${unread === 1 ? 'it is' : 'they are'} missing from this page.`,
+    historyCut && 'This wallet is very busy: we read its last 2,000 transactions, not all of them.',
+  ].filter(Boolean) as string[];
+}
+
+export function Doubts({ report, again }: { report: Report; again: () => void }) {
+  const doubts = doubtsOf(report);
+  if (!doubts.length) return null;
+  return (
+    <div className="doubts" role="alert">
+      {doubts.map((d) => (
+        <p key={d}>{d}</p>
+      ))}
+      {(report.failed.length > 0 || report.unread > 0) && (
+        <button className="btn" onClick={again}>
+          Search again
+        </button>
+      )}
+    </div>
+  );
+}
+
+export const idOf = (a: Approval) => `${a.spender}${a.token}`;
+export const nameOf = (a: Approval) => a.app ?? `App ${shortAddress(a.spender)}`;
+
+/** "Swap app can take 5,000 XLM" and the terms under it. */
+export function KeyWords({ a, explorer }: { a: Approval; explorer: string }) {
+  return (
+    <>
+      <h2>
+        {nameOf(a)} {a.reach > 0 ? `can take ${coins(a.reach)}` : 'has a key to your'} {a.symbol}
+      </h2>
+      <p>
+        {a.reach === 0 && 'Nothing there to take today. '}You allowed {a.unlimited ? 'any amount' : `${coins(a.allowance)} ${a.symbol}`}
+        {a.until ? `, until ${day(a.until)}` : ''}.{' '}
+        <a href={`${explorer}/contract/${a.spender}`} target="_blank" rel="noreferrer">
+          See this app on Stellar Expert
+        </a>
+      </p>
+    </>
+  );
+}

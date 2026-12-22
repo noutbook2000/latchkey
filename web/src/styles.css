@@ -1,0 +1,816 @@
+/* A key cutter's poster: one flat colour, black keys, very large condensed type. */
+:root {
+  --pink: #ff9ec4;
+  --ink: #160910;
+  --paper: #ffffff;
+  --red: #e0002d;
+  --ground: var(--pink);
+  --edge: clamp(18px, 3.2vw, 52px);
+  --display: 'Big Shoulders Display Variable', Impact, sans-serif;
+  --text: 'Hanken Grotesk Variable', system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  background: var(--pink);
+  color: var(--ink);
+  font: 500 19px/1.4 var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  overflow-x: clip;
+}
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 900;
+  line-height: 0.84;
+  letter-spacing: -0.012em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+a {
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+:focus-visible {
+  outline: 4px solid var(--ink);
+  outline-offset: 4px;
+}
+.lead a {
+  white-space: nowrap;
+}
+.lead {
+  font-size: clamp(19px, 1.75vw, 26px);
+  line-height: 1.32;
+  max-width: 34em;
+  text-wrap: pretty;
+}
+.btn {
+  display: inline-block;
+  border: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font: 800 clamp(24px, 2.1vw, 32px) / 1 var(--display);
+  letter-spacing: 0.01em;
+  padding: 0.62em 0.9em 0.66em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.btn:hover {
+  background: var(--red);
+}
+.btn.plain {
+  background: var(--paper);
+  color: var(--ink);
+}
+.btn.plain:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn:disabled {
+  background: var(--paper);
+  color: var(--ink);
+  cursor: progress;
+}
+
+/* ── top ── */
+.top {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 auto;
+  display: flex;
+  gap: clamp(16px, 2.4vw, 36px);
+  align-items: baseline;
+  padding: 20px var(--edge);
+}
+.top a {
+  font: 800 25px/1 var(--display);
+  text-decoration: none;
+}
+.top a:hover,
+.top a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+}
+.top .mark {
+  margin-right: 0.6em;
+  text-decoration: none;
+}
+
+/* ── home: the question ── */
+.hero {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 84px var(--edge) 34px;
+  overflow: clip;
+}
+.hero h1 {
+  position: relative;
+  font-size: min(15.4vw, calc((100svh - 270px) / 3.36));
+}
+.hero-ring {
+  position: absolute;
+  top: 40px;
+  right: -1vw;
+  width: min(49vw, 86svh);
+  height: auto;
+}
+.hero-foot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 22px 48px;
+}
+.hero-foot > p {
+  font-size: clamp(19px, 1.75vw, 26px);
+  line-height: 1.28;
+  max-width: 19em;
+  text-wrap: balance;
+}
+.address {
+  flex: 1 1 420px;
+  max-width: 660px;
+}
+.address label {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.address div {
+  display: flex;
+}
+.address input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 19px/1 var(--text);
+  padding: 0 20px;
+}
+.address input::placeholder {
+  color: var(--ink);
+  opacity: 0.62;
+}
+.address p {
+  margin-top: 10px;
+}
+.address .wrong {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 8px 12px;
+}
+
+/* ── home: one key, one door ── */
+.story {
+  height: 460vh;
+  background: var(--ink);
+  color: var(--paper);
+}
+.story-stage {
+  --line: 60%; /* the height the key travels at */
+  --hole: min(34svh, 280px);
+  --door: 24%;
+  --inset: clamp(18px, 4vw, 64px);
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: clip;
+}
+.story-door {
+  position: absolute;
+  inset: 0 0 0 auto;
+  background: var(--pink);
+}
+.story-hole {
+  position: absolute;
+  left: var(--inset);
+  top: var(--line);
+  height: var(--hole);
+  /* the round part of the hole sits on the key's line */
+  transform: translateY(-27.8%);
+}
+/* Ends in the middle of the keyhole, so whatever goes past it is inside the door. */
+.story-slot {
+  position: absolute;
+  inset: 0 calc(var(--door) - var(--inset) - var(--hole) * 0.278) 0 0;
+  overflow: clip;
+}
+.story-key {
+  --w: min(56vw, 96svh);
+  position: absolute;
+  top: var(--line);
+  right: 0;
+  width: var(--w);
+  margin-top: calc(var(--w) * -0.2593);
+}
+.story-words h2 {
+  position: absolute;
+  left: var(--edge);
+  right: 24%;
+  top: 9svh;
+  font-size: min(11vw, 17.5svh);
+  visibility: hidden;
+}
+.story-words h2.on {
+  visibility: visible;
+}
+.story-tab {
+  position: absolute;
+  left: var(--edge);
+  bottom: 6svh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 900 min(6vw, 9svh) / 1 var(--display);
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  padding: 0.16em 0.3em 0.2em;
+  white-space: nowrap;
+}
+.story-days {
+  position: absolute;
+  inset: auto var(--edge) 9svh;
+  display: flex;
+  align-items: end;
+  gap: 3vw;
+  color: var(--ink);
+}
+/* As wide as the last number from the start, so the words next to it stay put. */
+.story-days b {
+  display: grid;
+  justify-items: start;
+  font-size: min(53vw, 92svh);
+  line-height: 0.74;
+  letter-spacing: -0.03em;
+  margin-left: -0.03em;
+}
+.story-days b::after {
+  content: attr(data-widest);
+  height: 0;
+  visibility: hidden;
+}
+.story-days span {
+  font-size: min(6.2vw, 11svh);
+  max-width: 5.6em;
+}
+
+/* ── home: the network ── */
+.network {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 8svh var(--edge) 6svh;
+  background: var(--paper);
+}
+.money {
+  font-size: min(28vw, 46svh);
+  line-height: 0.78;
+  letter-spacing: -0.03em;
+  margin: 0 0 0.1em -0.03em;
+}
+.network .lead {
+  max-width: 48em;
+}
+.wall {
+  display: block;
+  width: 100%;
+  height: 66svh;
+}
+
+/* ── home: closing ── */
+.close {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 9svh var(--edge) 40px;
+  background: var(--red);
+  color: var(--paper);
+  overflow: clip;
+}
+.close h2 {
+  position: relative;
+  font-size: min(16.4vw, 26svh);
+}
+.close-ring {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(48vw, 84svh);
+}
+.close-foot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px 48px;
+}
+.close-foot p {
+  font-size: clamp(19px, 1.75vw, 26px);
+  line-height: 1.3;
+  max-width: 27em;
+  text-wrap: balance;
+}
+.close-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.close .btn:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* ── check a wallet ── */
+.check {
+  position: relative;
+  min-height: 100svh;
+  padding: 100px var(--edge) 48px;
+  overflow: clip;
+}
+.check.empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: start;
+  gap: 32px;
+}
+.check h1 {
+  font-size: min(17vw, 25svh);
+}
+.check.empty .address {
+  flex: none;
+  width: 100%;
+}
+.check.found h1 {
+  position: relative;
+  margin-bottom: 26px;
+}
+.check.found .lead {
+  max-width: 26em;
+}
+.check-ring {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  width: min(48vw, 84svh);
+}
+.searches li {
+  font: 800 clamp(26px, 3.1vw, 46px) / 1.15 var(--display);
+  width: fit-content;
+  background: linear-gradient(var(--ink), var(--ink)) 0 58% / 0 4px no-repeat;
+  transition: background-size 0.5s;
+}
+.searches li.done {
+  background-size: 100% 4px;
+}
+.doubts {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 28px;
+  padding: 22px 24px 24px;
+  background: var(--paper);
+  max-width: 40em;
+}
+.keys {
+  margin-top: max(9svh, 60px);
+}
+.keys li {
+  padding: 18px var(--edge) 22px;
+  margin: 0 calc(var(--edge) * -1);
+}
+.keys li.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.keys h2 {
+  font-size: clamp(38px, 5.6vw, 92px);
+  line-height: 0.92;
+}
+.keys p {
+  margin-top: 10px;
+  font-size: clamp(18px, 1.5vw, 22px);
+}
+.next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 18px;
+  margin-top: 7svh;
+}
+.check.empty .next {
+  margin-top: 0;
+}
+.next p {
+  flex: 1 1 100%;
+  max-width: 34em;
+}
+
+/* ── your keys ── */
+.mine-connect,
+.mine-none {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: start;
+  gap: 32px;
+}
+.mine-connect h1,
+.mine-none h1,
+.mine h1 {
+  position: relative;
+  font-size: min(14.6vw, 25svh);
+}
+.wallets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.after {
+  margin-top: 22px;
+}
+.say {
+  width: fit-content;
+  max-width: 34em;
+  margin-top: 18px;
+  padding: 12px 16px 13px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.who {
+  margin-top: 18px;
+}
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.mine {
+  padding-bottom: 0;
+}
+.mine h1 {
+  margin-bottom: 26px;
+}
+.mine .lead {
+  max-width: 24em;
+}
+.mine .lead + .lead,
+.mine .say + .lead {
+  margin-top: 12px;
+}
+.mine .keys {
+  margin-top: 6svh;
+}
+.mine .keys li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px 28px;
+  align-items: start;
+}
+.mine .keys h2 {
+  font-size: clamp(34px, 4.5vw, 76px);
+}
+.mine .keys li > .btn {
+  margin-top: 0;
+}
+.tick {
+  position: relative;
+  width: clamp(44px, 4.6vw, 72px);
+  aspect-ratio: 1;
+  margin-top: 4px;
+  cursor: pointer;
+}
+.tick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  border-radius: 0;
+  background: var(--paper);
+  cursor: inherit;
+}
+.tick input:checked {
+  background: var(--red);
+}
+.tick svg {
+  position: absolute;
+  inset: 12%;
+  color: var(--paper);
+  pointer-events: none;
+}
+.lower {
+  margin-top: 20px;
+}
+.lower label {
+  font: 800 clamp(24px, 2.1vw, 32px) / 1.1 var(--display);
+}
+.lower div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 10px;
+}
+.lower input {
+  width: 6em;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 800 clamp(24px, 2.1vw, 32px) / 1 var(--display);
+  padding: 0.5em 0.6em;
+}
+.lower b {
+  align-self: center;
+  font: 800 clamp(24px, 2.1vw, 32px) / 1 var(--display);
+  margin-right: 12px;
+}
+/* The one thing to do here, always in reach at the bottom of the screen. */
+.take {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 32px;
+  width: calc(100% + 2 * var(--edge));
+  margin: 4svh calc(var(--edge) * -1) 0;
+  border: 0;
+  padding: 0.24em var(--edge) 0.3em;
+  background: var(--ink);
+  color: var(--paper);
+  font: 900 min(9vw, 13svh) / 0.9 var(--display);
+  letter-spacing: -0.012em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.take small {
+  font: 800 clamp(22px, 2.2vw, 34px) / 1 var(--display);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.take:hover {
+  background: var(--red);
+}
+.take:disabled {
+  background: var(--paper);
+  color: var(--ink);
+  cursor: default;
+}
+.take:focus-visible {
+  outline-color: var(--paper);
+  outline-offset: -10px;
+}
+
+/* ── the demo ── */
+.demo {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 28px 48px;
+  padding: 100px var(--edge) 44px;
+  background: var(--ground);
+  overflow: clip;
+  transition: background 0.35s;
+}
+.demo.taken {
+  --ground: var(--red);
+  color: var(--paper);
+}
+.demo.taken .btn:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.demo-side summary::-webkit-details-marker {
+  display: none;
+}
+.demo-ring {
+  position: absolute;
+  top: 40px;
+  right: 1vw;
+  width: min(45vw, 72svh);
+}
+.demo-ring text,
+.check-ring text {
+  font: 800 34px/1 var(--display);
+  fill: currentColor;
+}
+.demo-ring .gone,
+.check-ring .gone {
+  opacity: 0.4;
+}
+.demo-words {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 26px;
+}
+.demo h1 {
+  font-size: min(11.4vw, 19svh);
+  margin-bottom: auto;
+}
+.demo-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.demo-side {
+  position: relative;
+  justify-self: end;
+  display: grid;
+  gap: 16px;
+  text-align: right;
+}
+.demo-balance {
+  min-height: 1.4em;
+  font-size: clamp(19px, 1.6vw, 24px);
+}
+.demo-balance b {
+  display: block;
+  font: 900 clamp(64px, 8.4vw, 132px) / 0.8 var(--display);
+  margin-bottom: 0.14em;
+  font-variant-numeric: tabular-nums;
+}
+.demo-side summary {
+  list-style: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.demo-side ol {
+  margin-top: 8px;
+}
+
+/* ── phones ── */
+@media (max-width: 760px) {
+  .hero {
+    padding-top: 76px;
+  }
+  .top a span {
+    display: none;
+  }
+  /* the cord of the ring hangs between the two halves */
+  .top .mark {
+    margin: 0;
+  }
+  .top a:nth-child(2) {
+    margin-right: auto;
+  }
+  .top a:nth-child(3) {
+    text-transform: capitalize;
+  }
+  .hero {
+    gap: 20px;
+    padding-bottom: 24px;
+  }
+  .hero h1 {
+    font-size: 22.8vw;
+    margin-top: max(24svh, 52vw);
+  }
+  .hero-ring {
+    width: 76vw;
+    right: 12vw;
+    top: 44px;
+  }
+  .address {
+    flex-basis: 100%;
+  }
+  .story-stage {
+    --hole: 130px;
+    --inset: 14px;
+  }
+  .story-words h2 {
+    right: 8%;
+    font-size: 21vw;
+  }
+  .story-key {
+    --w: 92vw;
+  }
+  .story-tab {
+    font-size: 9.6vw;
+  }
+  .story-days {
+    flex-direction: column;
+    align-items: start;
+    gap: 5svh;
+  }
+  .story-days b {
+    font-size: 74vw;
+  }
+  .story-days span {
+    font-size: 14vw;
+    max-width: none;
+  }
+  .close h2 {
+    font-size: 18vw;
+    margin-top: 36svh;
+  }
+  .close-ring {
+    width: 88vw;
+    right: 6vw;
+  }
+  .check h1 {
+    font-size: 24vw;
+  }
+  .check-ring {
+    position: relative;
+    display: block;
+    top: 0;
+    width: 92%;
+    margin: -56px auto 20px;
+  }
+  .mine-connect h1,
+  .mine-none h1,
+  .mine h1 {
+    font-size: 21vw;
+  }
+  /* no keys on the ring: the words move up to it */
+  .mine-connect .check-ring,
+  .mine-none .check-ring {
+    margin-bottom: -36vw;
+  }
+  .mine-connect,
+  .mine-none {
+    gap: 22px;
+  }
+  .mine .keys li {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 14px 16px;
+  }
+  .mine .keys li > .btn {
+    grid-column: 2;
+    justify-self: start;
+    margin: 0;
+  }
+  .take {
+    font-size: 13vw;
+  }
+  .demo {
+    grid-template-columns: 1fr;
+    align-content: end;
+    padding-bottom: 28px;
+  }
+  .demo-ring {
+    width: 84vw;
+    right: 8vw;
+  }
+  .demo-ring text,
+  .check-ring text {
+    font-size: 40px;
+  }
+  .demo-words {
+    margin-top: max(30svh, 74vw);
+    gap: 18px;
+  }
+  .demo h1 {
+    font-size: 16vw;
+    text-wrap: wrap;
+  }
+  .demo-side {
+    justify-self: start;
+    text-align: left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "latchkey-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "preview": "vite preview",
+    "test": "vite build --ssr test/all.ts --outDir node_modules/.test --logLevel warn && node node_modules/.test/all.js",
+    "test:demo": "vite build --ssr test/live-demo.ts --outDir node_modules/.test-demo --logLevel warn && node node_modules/.test-demo/live-demo.js",
+    "test:keys": "vite build --ssr test/live-keys.ts --outDir node_modules/.test-keys --logLevel warn && node node_modules/.test-keys/live-keys.js"
+  },
+  "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "^2.8.0",
+    "@fontsource-variable/big-shoulders-display": "^5.3.1",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@stellar/freighter-api": "^6.0.2",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "overrides": {
+    "semver": "^7.8.6"
+  }
+}

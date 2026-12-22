@@ -1,0 +1,90 @@
+// The check that stands between a rogue token and the visitor's signature.
+//
+// `close` calls `approve(owner, spender, 0, 0)` on every token in the list, `lower` calls one
+// `approve`, and the wallet signs the whole tree of calls the simulation found. A rogue token can
+// make that tree longer: its `approve` may ask for a transfer of the owner's other coins. So before
+// the wallet sees the transaction, the tree must be exactly the list and nothing else.
+import { Address, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
+
+export type Permit = { token: string; spender: string };
+/** The most a wallet may be asked to pay the network, in stroops: 1 XLM. A real request costs under 0.01. */
+const MOST_FEE = 10_000_000n;
+
+export class UnsafeRequest extends Error {
+  constructor(what: string) {
+    super(`Nothing was signed: ${what}`);
+  }
+}
+
+type Call = { contract: string; fn: string; args: unknown[]; inner: Call[] };
+
+const get = (o: unknown, name: string): unknown => {
+  const v = (o as Record<string, unknown> | null)?.[name];
+  return typeof v === 'function' ? (v as () => unknown).call(o) : v;
+};
+
+/** Reads one node of the tree. Anything that isn't a plain contract call is refused. */
+function readCall(node: unknown): Call {
+  const f = get(node, 'function');
+  const c = get(f, 'contractFn') ?? get(f, 'value');
+  const name = get(c, 'functionName');
+  if (name === undefined) throw new UnsafeRequest('the request holds something other than a contract call.');
+  return {
+    contract: Address.fromScAddress(get(c, 'contractAddress') as never).toString(),
+    fn: String(name),
+    args: (get(c, 'args') as never[]).map((a) => scValToNative(a)),
+    inner: ((get(node, 'subInvocations') as unknown[]) ?? []).map(readCall),
+  };
+}
+
+/** Everything the owner would sign for in this transaction. */
+export function readRequest(txXdr: string, passphrase: string): Call[] {
+  const tx = TransactionBuilder.fromXDR(txXdr, passphrase);
+  if ('innerTransaction' in tx) throw new UnsafeRequest('the transaction is wrapped in another one.');
+  if (tx.operations.length !== 1) throw new UnsafeRequest('the transaction does more than one thing.');
+  if (BigInt(tx.fee) > MOST_FEE) throw new UnsafeRequest('the network fee is far too high.');
+  const op = tx.operations[0];
+  if (op.type !== 'invokeHostFunction') throw new UnsafeRequest('the transaction is not a contract call.');
+  return (op.auth ?? []).map((a) => readCall(get(a, 'rootInvocation')));
+}
+
+/** The one call the owner would sign for. Throws when there is anything else. */
+function onlyRoot(txXdr: string, passphrase: string, contract: string, owner: string, fn: string): Call {
+  const roots = readRequest(txXdr, passphrase);
+  if (roots.length !== 1) throw new UnsafeRequest(`it asks for ${roots.length} signatures instead of one.`);
+  const [root] = roots;
+  if (root.contract !== contract || root.fn !== fn || root.args[0] !== owner) {
+    throw new UnsafeRequest('it calls something this page did not ask for.');
+  }
+  return root;
+}
+
+/** Throws unless the request is one `approve` of exactly this app, amount and end. */
+export function assertOnlyApproves(txXdr: string, passphrase: string, owner: string, permit: Permit, amount: bigint, until: number) {
+  const root = onlyRoot(txXdr, passphrase, permit.token, owner, 'approve');
+  if (root.args[1] !== permit.spender || !isApprove(root, owner, amount, until)) {
+    throw new UnsafeRequest('it is not the approval this page asked for.');
+  }
+}
+
+const isApprove = (c: Call, owner: string, amount: bigint, until: number) =>
+  c.fn === 'approve' && c.args.length === 4 && c.args[0] === owner && c.args[2] === amount && c.args[3] === until && c.inner.length === 0;
+
+/** Throws unless the request is one `close` of exactly these permits. */
+export function assertOnlyCloses(txXdr: string, passphrase: string, latchkey: string, owner: string, permits: Permit[]) {
+  const root = onlyRoot(txXdr, passphrase, latchkey, owner, 'close');
+  const allowed = new Set(permits.map((p) => `${p.token} ${p.spender}`));
+  for (const c of root.inner) {
+    if (!isApprove(c, owner, 0n, 0) || !allowed.has(`${c.contract} ${String(c.args[1])}`)) {
+      throw new UnsafeRequest('one of the tokens asks for more than closing an approval.');
+    }
+  }
+}
+
+/** Throws unless the request is one `lower` of this permit to exactly this amount and end. */
+export function assertOnlyLowers(txXdr: string, passphrase: string, latchkey: string, owner: string, permit: Permit, keep: bigint, until: number) {
+  const root = onlyRoot(txXdr, passphrase, latchkey, owner, 'lower');
+  const [c] = root.inner;
+  const right = root.inner.length === 1 && c.contract === permit.token && c.args[1] === permit.spender && isApprove(c, owner, keep, until);
+  if (!right) throw new UnsafeRequest('the token asks for more than a lower limit.');
+}

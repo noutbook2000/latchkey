@@ -1,0 +1,70 @@
+import deployment from '../../../deployments/testnet.json';
+import network from '../data/network.json';
+import { Chain } from './soroban';
+
+/** The testnet demo, as written by scripts/deploy-testnet.sh. */
+export const TESTNET = {
+  ...deployment,
+  passphrase: 'Test SDF Network ; September 2015',
+  rpc: 'https://soroban-testnet.stellar.org',
+  friendbot: 'https://friendbot.stellar.org',
+  horizon: 'https://horizon-testnet.stellar.org',
+  explorer: 'https://stellar.expert/explorer/testnet',
+};
+
+/** Mainnet is only ever read. */
+export const MAINNET = {
+  passphrase: 'Public Global Stellar Network ; September 2015',
+  /** Public RPCs that allow browser requests; tried in order. */
+  rpcs: ['https://mainnet.sorobanrpc.com', 'https://rpc.lightsail.network/', 'https://soroban-rpc.mainnet.stellar.gateway.fm'],
+  horizon: 'https://horizon.stellar.org',
+  explorer: 'https://stellar.expert/explorer/public',
+};
+
+export type KnownApp = { spender: string; name?: string; open: number; usd: number; tokens: string[] };
+
+/** What scripts/scan-network.mjs saw on mainnet. */
+export const NETWORK = network as {
+  asOf: string;
+  days: number;
+  open: number;
+  wallets: number;
+  usd: number;
+  apps: KnownApp[];
+};
+
+export const testnet = new Chain([TESTNET.rpc], TESTNET.passphrase);
+export const mainnet = new Chain(MAINNET.rpcs, MAINNET.passphrase, 8);
+
+/** Coins worth one dollar each, so amounts can be added up. By contract, so a look-alike never counts. */
+export const DOLLARS = new Set([
+  'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75', // USDC, Circle
+  'CCCRWH6Q3FNP3I2I57BDLM5AFAT7O6OF6GKQOC6SSJNDAVRZ57SPHGU2', // PYUSD, Paxos
+  'CBSJZEIO5C7KC2SF3MKSNXXJSW5G3VTNBX4ATMKUI3B2MR4JKM4R26YF', // USDT0
+]);
+
+/** A ledger closes about every five seconds. */
+export const LEDGER_SECONDS = 5;
+
+export type Pair = { token: string; spender: string };
+/** A network to look for approvals in, with the apps already known there. */
+export type Place = {
+  chain: Chain;
+  passphrase: string;
+  horizon: string;
+  explorer: string;
+  known: Pair[];
+  names: Map<string, string | undefined>;
+};
+export const ON_MAINNET: Place = {
+  ...MAINNET,
+  chain: mainnet,
+  known: NETWORK.apps.flatMap((a) => a.tokens.map((token) => ({ token, spender: a.spender }))),
+  names: new Map(NETWORK.apps.map((a) => [a.spender, a.name])),
+};
+export const ON_TESTNET: Place = {
+  ...TESTNET,
+  chain: testnet,
+  known: TESTNET.apps.map((a) => ({ token: TESTNET.token, spender: a.id })),
+  names: new Map(TESTNET.apps.map((a) => [a.id, a.name])),
+};
