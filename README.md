@@ -5,6 +5,9 @@ take your coins, and takes their keys back with one signature.
 
 **Live:** https://latchkey-plum.vercel.app
 
+**Video (1:37):** https://youtu.be/UeNpgKlyPAI: a real wallet checked on mainnet, the whole testnet demo,
+and an alert when a new key appears.
+
 <p>
   <a href="https://latchkey-plum.vercel.app"><img src="docs/img/home.jpg" width="49%" alt="Home: the question, a ring of keys cut from real apps, and a field for any wallet address"></a>
   <a href="https://latchkey-plum.vercel.app/#/mine"><img src="docs/img/keys.jpg" width="49%" alt="Your keys: three apps on the ring, two in red to take back, one in black to keep"></a>
