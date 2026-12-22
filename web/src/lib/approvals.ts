@@ -8,7 +8,7 @@
 // Then each pair found is read from the ledger, so only what is still open counts.
 import { Address, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { DOLLARS, LEDGER_SECONDS, ON_MAINNET, type Pair as Known, type Place } from './config';
-import { ContractError, sv } from './soroban';
+import { ContractError, sv, type Chain } from './soroban';
 
 export type Approval = {
   token: string;
@@ -48,38 +48,49 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ───────────── recent: approve events ─────────────
 
-type Event = { contractId: string; ledger: number; topic: string[]; value: string };
+/** An app was given an approval, or had it changed. Zero means it was closed. */
+export type Approve = { id: string; ledger: number; tx: string; token: string; owner: string; spender: string; amount: bigint; until: number };
+type Event = { id: string; contractId: string; ledger: number; txHash: string; topic: string[]; value: string };
+const APPROVE = xdr.ScVal.scvSymbol('approve').toXDR('base64');
+
+/**
+ * Anyone can deploy a contract that calls its events "approve" and fills them with anything. What
+ * doesn't have the shape of an approval is not one, and must not stop the search.
+ */
+export function readApprove(e: Event): Approve | null {
+  try {
+    const native = (x: string) => scValToNative(xdr.ScVal.fromXDR(x, 'base64'));
+    const [owner, spender] = [String(native(e.topic[1])), String(native(e.topic[2]))];
+    if (!parseAddress(owner) || !parseAddress(spender)) return null;
+    const v = native(e.value);
+    const [amount, until] = Array.isArray(v) ? v : [v.amount, v.live_until_ledger ?? v.expiration_ledger];
+    return { id: e.id, ledger: e.ledger, tx: e.txHash, token: e.contractId, owner, spender, amount: BigInt(amount), until: Number(until) };
+  } catch {
+    return null;
+  }
+}
+
+/** Every `approve` event from `start` up to, not including, `end`: of one wallet, or of all. */
+export async function approveEvents(chain: Chain, start: number, end: number, owner?: string): Promise<Approve[]> {
+  const from = owner ? sv.addr(owner).toXDR('base64') : '*';
+  const found: Approve[] = [];
+  for (let cursor = ''; ; ) {
+    const r = await chain.call<{ events: Event[]; cursor?: string }>('getEvents', {
+      filters: [{ type: 'contract', topics: [[APPROVE, from, '*', '*'], [APPROVE, from, '*']] }],
+      pagination: cursor ? { limit: 1_000, cursor } : { limit: 1_000 },
+      ...(cursor ? {} : { startLedger: start, endLedger: end }),
+    });
+    found.push(...r.events.flatMap((e) => readApprove(e) ?? []));
+    if (!r.cursor || r.cursor === cursor || Number(BigInt(r.cursor.split('-')[0]) >> 32n) >= end - 1) return found;
+    cursor = r.cursor;
+  }
+}
 
 async function recent({ chain }: Place, owner: string, health: Health): Promise<Pair[]> {
-  const topic = xdr.ScVal.scvSymbol('approve').toXDR('base64');
-  const from = sv.addr(owner).toXDR('base64');
   const first = health.oldestLedger + 50;
   const parts = 6;
   const edges = Array.from({ length: parts + 1 }, (_, i) => first + Math.floor(((health.latestLedger - first) * i) / parts));
-  const found = await Promise.all(
-    edges.slice(0, -1).map(async (start, i) => {
-      const end = edges[i + 1];
-      const events: Event[] = [];
-      for (let cursor = ''; ; ) {
-        const r = await chain.call<{ events: Event[]; cursor?: string }>('getEvents', {
-          filters: [{ type: 'contract', topics: [[topic, from, '*', '*'], [topic, from, '*']] }],
-          pagination: cursor ? { limit: 1_000, cursor } : { limit: 1_000 },
-          ...(cursor ? {} : { startLedger: start, endLedger: end }),
-        });
-        events.push(...r.events);
-        if (!r.cursor || r.cursor === cursor || Number(BigInt(r.cursor.split('-')[0]) >> 32n) >= end - 1) return events;
-        cursor = r.cursor;
-      }
-    }),
-  );
-  return found.flat().map((e) => {
-    const v = scValToNative(xdr.ScVal.fromXDR(e.value, 'base64'));
-    return {
-      token: e.contractId,
-      spender: String(scValToNative(xdr.ScVal.fromXDR(e.topic[2], 'base64'))),
-      until: Number(Array.isArray(v) ? v[1] : (v.live_until_ledger ?? v.expiration_ledger)),
-    };
-  });
+  return (await Promise.all(edges.slice(0, -1).map((start, i) => approveEvents(chain, start, edges[i + 1], owner)))).flat();
 }
 
 // ───────────── history: the wallet's own transactions ─────────────
@@ -100,7 +111,7 @@ function approvesIn(node: unknown, owner: string, out: Pair[]) {
 }
 
 /** One more try when the server is slow or busy. */
-async function patiently(url: string) {
+export async function patiently(url: string) {
   const ask = () => fetch(url, { signal: AbortSignal.timeout(8_000) });
   const first = await ask().catch(() => null);
   if (first && first.status !== 429 && first.status < 500) return first;
@@ -134,7 +145,7 @@ async function history(place: Place, owner: string): Promise<{ pairs: Pair[]; cu
 
 // ───────────── what is still open ─────────────
 
-type Health = { latestLedger: number; oldestLedger: number };
+export type Health = { latestLedger: number; oldestLedger: number };
 const field = (k: string, a: string) => new xdr.ScMapEntry({ key: sv.sym(k), val: sv.addr(a) });
 /** Where Stellar's own asset contract keeps an approval. */
 const entryKey = (p: Pair, owner: string) =>
@@ -162,7 +173,7 @@ async function readEntries({ chain }: Place, pairs: Pair[], owner: string) {
 }
 
 /** Which of these tokens are Stellar's own asset contract (USDC and the like). */
-async function assetContracts({ chain }: Place, tokens: string[]) {
+export async function assetContracts({ chain }: Place, tokens: string[]) {
   const keys = tokens.map((t) =>
     xdr.LedgerKey.contractData(
       new xdr.LedgerKeyContractData({
@@ -182,6 +193,82 @@ async function assetContracts({ chain }: Place, tokens: string[]) {
     }
   }
   return out;
+}
+
+/** Asks the network about these approvals and keeps what is still open. `unread` are the ones it gave no answer about. */
+export async function readApprovals(place: Place, address: string, pairs: Pair[], latestLedger: number): Promise<{ approvals: Approval[]; unread: Known[] }> {
+  const { chain } = place;
+  const maybeOpen = pairs.filter((p) => !p.until || p.until > latestLedger);
+  const read = await readEntries(place, maybeOpen, address);
+  // An asset contract with no entry has nothing open. Any other token keeps its approvals in its own
+  // way, so ask the token itself.
+  const others = read.filter((p) => !p.entry);
+  const standard = await assetContracts(place, [...new Set(others.map((p) => p.token))]);
+  const unread: Known[] = [];
+  const asked = await Promise.all(
+    others
+      .filter((p) => !standard.has(p.token))
+      .map(async (p) => {
+        try {
+          const amount = await chain.read<bigint>(p.token, 'allowance', [sv.addr(address), sv.addr(p.spender)]);
+          return { token: p.token, spender: p.spender, amount: BigInt(amount), until: p.until ?? 0 };
+        } catch {
+          unread.push(p);
+          return { token: p.token, spender: p.spender, amount: 0n, until: 0 };
+        }
+      }),
+  );
+  const open = [
+    ...read.flatMap((p) => (p.entry ? [{ token: p.token, spender: p.spender, amount: p.entry.amount, until: p.entry.until }] : [])),
+    ...asked,
+  ].filter((p) => p.amount > 0n && (p.until === 0 || p.until > latestLedger));
+
+  // No balance means nothing to take only when the token says so. When it could not be read, the
+  // approval counts as unread: a failed request must never look like good news.
+  const tokens = new Map(
+    await Promise.all(
+      [...new Set(open.map((p) => p.token))].map(async (t) => {
+        try {
+          const [symbol, decimals, balance] = await Promise.all([
+            chain.read<string>(t, 'symbol'),
+            chain.read<number>(t, 'decimals'),
+            chain.read<bigint>(t, 'balance', [sv.addr(address)]).catch((e) => {
+              if (e instanceof ContractError) return 0n; // this wallet can't hold the coin at all
+              throw e;
+            }),
+          ]);
+          return [t, { symbol: symbol === 'native' ? 'XLM' : symbol, decimals: Number(decimals), unit: 10 ** Number(decimals), balance: BigInt(balance) }] as const;
+        } catch {
+          return [t, null] as const;
+        }
+      }),
+    ),
+  );
+  const approvals = open.flatMap((p): Approval[] => {
+    const t = tokens.get(p.token);
+    if (!t) {
+      unread.push(p);
+      return [];
+    }
+    return [
+      {
+        token: p.token,
+        spender: p.spender,
+        app: place.names.get(p.spender),
+        symbol: t.symbol,
+        decimals: t.decimals,
+        allowance: Number(p.amount) / t.unit,
+        balance: Number(t.balance) / t.unit,
+        reach: Number(p.amount < t.balance ? p.amount : t.balance) / t.unit,
+        isDollar: DOLLARS.has(p.token),
+        unlimited: p.amount >= 10n ** 17n,
+        until: p.until ? new Date(Date.now() + (p.until - latestLedger) * LEDGER_SECONDS * 1_000) : undefined,
+        untilLedger: p.until,
+      },
+    ];
+  });
+  approvals.sort(byDanger);
+  return { approvals, unread };
 }
 
 /**
@@ -217,77 +304,8 @@ export async function findApprovals(address: string, onDone: (s: Source) => void
     const k = `${p.token} ${p.spender}`;
     pairs.set(k, { token: p.token, spender: p.spender, until: Math.max(pairs.get(k)?.until ?? 0, p.until ?? 0) });
   }
-  const maybeOpen = [...pairs.values()].filter((p) => !p.until || p.until > health.latestLedger);
-  const read = await readEntries(place, maybeOpen, address);
-  // An asset contract with no entry has nothing open. Any other token keeps its approvals in its own
-  // way, so ask the token itself.
-  const others = read.filter((p) => !p.entry);
-  const standard = await assetContracts(place, [...new Set(others.map((p) => p.token))]);
-  let unread = 0;
-  const asked = await Promise.all(
-    others
-      .filter((p) => !standard.has(p.token))
-      .map(async (p) => {
-        try {
-          const amount = await chain.read<bigint>(p.token, 'allowance', [sv.addr(address), sv.addr(p.spender)]);
-          return { token: p.token, spender: p.spender, amount: BigInt(amount), until: p.until ?? 0 };
-        } catch {
-          unread++;
-          return { token: p.token, spender: p.spender, amount: 0n, until: 0 };
-        }
-      }),
-  );
-  const open = [
-    ...read.flatMap((p) => (p.entry ? [{ token: p.token, spender: p.spender, amount: p.entry.amount, until: p.entry.until }] : [])),
-    ...asked,
-  ].filter((p) => p.amount > 0n && (p.until === 0 || p.until > health.latestLedger));
-
-  // No balance means nothing to take only when the token says so. When it could not be read, the
-  // approval counts as unread: a failed request must never look like good news.
-  const tokens = new Map(
-    await Promise.all(
-      [...new Set(open.map((p) => p.token))].map(async (t) => {
-        try {
-          const [symbol, decimals, balance] = await Promise.all([
-            chain.read<string>(t, 'symbol'),
-            chain.read<number>(t, 'decimals'),
-            chain.read<bigint>(t, 'balance', [sv.addr(address)]).catch((e) => {
-              if (e instanceof ContractError) return 0n; // this wallet can't hold the coin at all
-              throw e;
-            }),
-          ]);
-          return [t, { symbol: symbol === 'native' ? 'XLM' : symbol, decimals: Number(decimals), unit: 10 ** Number(decimals), balance: BigInt(balance) }] as const;
-        } catch {
-          return [t, null] as const;
-        }
-      }),
-    ),
-  );
-  const approvals = open.flatMap((p): Approval[] => {
-    const t = tokens.get(p.token);
-    if (!t) {
-      unread++;
-      return [];
-    }
-    return [
-      {
-        token: p.token,
-        spender: p.spender,
-        app: place.names.get(p.spender),
-        symbol: t.symbol,
-        decimals: t.decimals,
-        allowance: Number(p.amount) / t.unit,
-        balance: Number(t.balance) / t.unit,
-        reach: Number(p.amount < t.balance ? p.amount : t.balance) / t.unit,
-        isDollar: DOLLARS.has(p.token),
-        unlimited: p.amount >= 10n ** 17n,
-        until: p.until ? new Date(Date.now() + (p.until - health.latestLedger) * LEDGER_SECONDS * 1_000) : undefined,
-        untilLedger: p.until,
-      },
-    ];
-  });
-  approvals.sort(byDanger);
-  return { address, approvals, failed, unread, historyCut: past.cut };
+  const { approvals, unread } = await readApprovals(place, address, [...pairs.values()], health.latestLedger);
+  return { address, approvals, failed, unread: unread.length, historyCut: past.cut };
 }
 
 /** What can be taken right now comes first, dollars before other coins, then the larger amount. */

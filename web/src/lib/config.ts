@@ -26,6 +26,7 @@ export type KnownApp = { spender: string; name?: string; open: number; usd: numb
 /** Something to look at without an address of your own. A protocol's contract, not a person's wallet. */
 export const EXAMPLE = { address: 'CAHCUKBPTW5DR5RNXOHCTJD5U76A6EEZXYZAQFRQEEQRXQ3CRUZ6Z3MO', name: 'BLNT V3 Backstop' };
 
+export const SITE = 'https://latchkey-plum.vercel.app';
 const REPO = 'https://github.com/noutbook2000/latchkey';
 export const INSIDE = {
   code: REPO,

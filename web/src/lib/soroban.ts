@@ -175,8 +175,12 @@ export async function invoke(
   method: string,
   args: xdr.ScVal[],
 ): Promise<Sent> {
+  return submit(chain, await signer.sign(await prepare(chain, signer.address, contractId, method, args), chain.passphrase));
+}
+
+/** Sends a signed transaction and waits until it is on the ledger. */
+export async function submit(chain: Chain, signedXdr: string): Promise<Sent> {
   const server = chain.server;
-  const signedXdr = await signer.sign(await prepare(chain, signer.address, contractId, method, args), chain.passphrase);
   const signed = TransactionBuilder.fromXDR(signedXdr, chain.passphrase);
   const sent = await server.sendTransaction(signed);
   if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') {

@@ -60,6 +60,13 @@ means ten transactions and ten signatures. The Latchkey contract closes up to 20
 
 The contract holds no coins, stores nothing, and has no admin and no upgrade function.
 
+**Hearing about the next one.** Pick a wallet, and your phone gets a message when an app gets a key to
+it, usually within a minute, on mainnet or testnet. It comes through [ntfy](https://ntfy.sh), a free app
+with no sign-up. A small [watcher](web/watcher) runs on GitHub Actions: it reads new approvals, signs
+nothing and holds no coins. The list of watched wallets is on testnet, sealed so that only the watcher
+can read it. The topic your messages go to is a random name that only you know, because a name made from
+your address would let anyone send you a fake "take your key back here".
+
 **Before you sign.** Closing an approval calls the token, and a token can be hostile: it can slip a
 transfer of your other coins into the same signature. The site reads the whole request first and stops
 unless it holds exactly the approvals you picked, set to zero, and nothing else. The attack, the check
@@ -71,6 +78,7 @@ and what is left over are in the **[threat model](docs/threat-model.md)**.
 | --- | --- | --- |
 | **[Check a wallet](https://latchkey-plum.vercel.app/#/check)** | mainnet, read-only | Paste any address and see who has a key to it. Nothing to connect, nothing to sign. No address at hand? [Here is one](https://latchkey-plum.vercel.app/#/check/CAHCUKBPTW5DR5RNXOHCTJD5U76A6EEZXYZAQFRQEEQRXQ3CRUZ6Z3MO): a protocol's contract with two keys out. |
 | **[Your keys](https://latchkey-plum.vercel.app/#/mine)** | testnet | Connect a wallet, pick keys, take them back with one signature, or lower a limit. |
+| **[Alerts](https://latchkey-plum.vercel.app/#/watch)** | both, read-only | Get a message on your phone when a new key to a wallet appears. No email, no phone number, nothing to sign. |
 | **[Demo](https://latchkey-plum.vercel.app/#/demo)** | testnet | Approve three apps, watch a stranger use one, close all three, watch it fail. |
 
 *Your keys* works with a test wallet made in the browser (nothing to install) and with Varial
@@ -78,7 +86,7 @@ and what is left over are in the **[threat model](docs/threat-model.md)**.
 the test wallet only.
 
 There is no server of ours, no account and no analytics. The site talks to public Stellar servers
-directly.
+directly, and to ntfy.sh on the alerts page.
 
 ## On testnet
 
@@ -111,8 +119,19 @@ npm run test:demo
 npm run test:keys
 ```
 
-`npm test` runs 38 tests on what stands around the signature. The other two walk the demo and the
+`npm test` runs 54 tests on what stands around the signature and on the alerts. The other two walk the demo and the
 *Your keys* page live on testnet, about 40 seconds each, with fresh wallets from the faucet.
+
+Alerts need a list and a key of your own. The first command makes both, on testnet, and puts the key in
+`.keys/`, which git ignores. The second sends a real message through ntfy and waits for it. The third
+is the watcher itself; on GitHub, [`watcher.yml`](.github/workflows/watcher.yml) runs it with the key in
+the `WATCHER_KEY` secret.
+
+```bash
+npm run watch:new
+npm run test:watch
+npm run watch
+```
 
 The contracts, with Rust and [Stellar CLI](https://developers.stellar.org/docs/tools/cli):
 
@@ -140,6 +159,8 @@ scripts/e2e-testnet.sh <owner> <stranger>
 - **One kind of key can escape the search:** older than 7 days, sent by an app on your behalf, to an
   app nobody else approved this week.
 - **It can't bring coins back.** Closing stops the next withdrawal, not the last one.
+- **An alert can be late.** The watcher runs on free machines and can be away for up to an hour. It then
+  goes on from where it stopped, but silence is not proof that nothing happened.
 - **It sees approvals only,** not extra signers on your account, smart wallet rules, or coins already
   deposited in an app.
 
@@ -149,8 +170,9 @@ scripts/e2e-testnet.sh <owner> <stranger>
 contracts/latchkey   the contract: close, lower, check
 contracts/demo-app   a stand-in for an app you once approved, testnet only
 web                  the site (React, Vite), its tests, and the check before signing
+web/watcher          sends the alerts
 scripts              testnet deploy and end-to-end run, the mainnet count
-deployments          testnet addresses and wasm hashes
+deployments          testnet addresses, wasm hashes and the watch list
 docs                 threat model
 ```
 

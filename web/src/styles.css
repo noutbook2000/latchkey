@@ -298,6 +298,96 @@ ol {
   height: 66svh;
 }
 
+/* ── the bell ── */
+.ringing {
+  transform-origin: 0 -24px;
+  animation: ring 2.2s ease-out;
+}
+.ringing .clapper {
+  transform-origin: 0 60px;
+  animation: clap 2.2s ease-out;
+}
+@keyframes ring {
+  0% { transform: rotate(0); }
+  8% { transform: rotate(17deg); }
+  22% { transform: rotate(-14deg); }
+  36% { transform: rotate(10deg); }
+  50% { transform: rotate(-7deg); }
+  64% { transform: rotate(4deg); }
+  78% { transform: rotate(-2deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes clap {
+  0% { transform: rotate(0); }
+  12% { transform: rotate(-26deg); }
+  26% { transform: rotate(24deg); }
+  40% { transform: rotate(-17deg); }
+  54% { transform: rotate(12deg); }
+  68% { transform: rotate(-7deg); }
+  82% { transform: rotate(3deg); }
+  100% { transform: rotate(0); }
+}
+/* A message, as it lands on the phone. */
+blockquote {
+  max-width: 30em;
+  padding: 18px 22px 20px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: clamp(17px, 1.4vw, 21px);
+}
+blockquote b {
+  display: block;
+  font: 800 clamp(26px, 2.5vw, 38px) / 1.02 var(--display);
+  margin-bottom: 8px;
+}
+
+/* ── home: alerts ── */
+.alerts {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 9svh var(--edge) 6svh;
+  background: var(--pink);
+  overflow: clip;
+}
+.alerts h2 {
+  position: relative;
+  font-size: min(13vw, 22svh);
+}
+.alerts-bell {
+  position: absolute;
+  top: 0;
+  right: 1vw;
+  width: min(46vw, 80svh);
+}
+.alerts-foot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px 48px;
+}
+.alerts-foot p {
+  font-size: clamp(19px, 1.75vw, 26px);
+  line-height: 1.3;
+  max-width: 21em;
+  margin-bottom: 22px;
+  text-wrap: balance;
+}
+.alerts blockquote {
+  opacity: 0;
+  transform: translateY(-40px);
+  transition: opacity 0.25s 0.5s, transform 0.5s 0.5s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.alerts.on blockquote {
+  opacity: 1;
+  transform: none;
+}
+
 /* ── home: look inside ── */
 .inside,
 .close {
@@ -486,7 +576,7 @@ ol {
 }
 .next p {
   flex: 1 1 100%;
-  max-width: 34em;
+  padding-right: max(0px, 100% - 34em); /* a row of its own, however short */
 }
 
 /* ── your keys ── */
@@ -658,6 +748,58 @@ ol {
   outline-offset: -10px;
 }
 
+/* ── alerts ── */
+.watch-pick h1,
+.watching h1 {
+  position: relative;
+}
+.watch-pick h1 {
+  font-size: min(10.4vw, 21svh);
+}
+.watching h1 {
+  font-size: min(14.6vw, 25svh);
+  margin-bottom: 26px;
+}
+.watching .lead {
+  max-width: 24em;
+}
+.heard {
+  position: relative;
+  min-height: 7.5em;
+}
+.heard > p:last-child:not(.lead) {
+  margin-top: 14px;
+}
+.steps {
+  position: relative;
+  display: grid;
+  gap: 5svh;
+  margin-top: 5svh;
+}
+.steps h2 {
+  font-size: clamp(38px, 5vw, 84px);
+  line-height: 0.92;
+}
+.steps p {
+  margin-top: 12px;
+  font-size: clamp(18px, 1.5vw, 22px);
+}
+.steps .wallets {
+  margin-top: 18px;
+}
+/* Typed into a phone by hand, so big, and in the case it has to be typed in. */
+.steps .topic {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 18px;
+  padding: 0.12em 0.3em 0.2em;
+  background: var(--paper);
+  font: 800 clamp(30px, 5.2vw, 84px) / 1.1 var(--display);
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* ── the demo ── */
 .demo {
   position: relative;
@@ -817,6 +959,38 @@ ol {
   .address .plain {
     margin: 12px 0 0;
   }
+  .alerts h2 {
+    font-size: 17.6vw;
+  }
+  .alerts-bell {
+    position: relative;
+    top: 0;
+    align-self: center;
+    width: 64vw;
+    margin: -20px 0 0;
+  }
+  .watch-pick h1 {
+    font-size: 15.6vw;
+  }
+  .watch-pick,
+  .watch-start {
+    gap: 22px;
+  }
+  .check.watch-pick .check-ring,
+  .check.watch-start .check-ring {
+    width: 66%;
+    margin: -56px auto 0;
+  }
+  .watching .check-ring {
+    width: 72%;
+    margin-bottom: 32px;
+  }
+  .watching h1 {
+    font-size: 19vw;
+  }
+  .steps .topic {
+    font-size: 8.6vw;
+  }
   .inside h2 {
     font-size: 14.2vw;
   }
@@ -943,5 +1117,6 @@ ol {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }

@@ -1,0 +1,47 @@
+# Runs the watcher, so alerts go out when nobody has the site open. It reads the networks, signs
+# nothing and holds no coins. GitHub starts a scheduled run every 40 to 60 minutes in practice, so
+# each one watches for 55 minutes and the next one queues behind it.
+# WATCHER_KEY opens the sealed watch list. Where the last run stopped is kept in the cache: ledger
+# numbers only, no wallets and no topics.
+name: watcher
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: watcher
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 62
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache/restore@v4
+        with:
+          path: web/watcher-state.json
+          key: watcher-state-${{ github.run_id }}
+          restore-keys: watcher-state-
+      - run: npm run watch -- --for 3300 --state watcher-state.json
+        env:
+          WATCHER_KEY: ${{ secrets.WATCHER_KEY }}
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: web/watcher-state.json
+          key: watcher-state-${{ github.run_id }}

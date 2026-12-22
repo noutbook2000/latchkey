@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AddressForm } from '../components/AddressForm';
+import { Bell } from '../components/Bell';
 import { KeyArt } from '../components/Key';
 import { Ring, type RingKey } from '../components/Ring';
 import { Wall } from '../components/Wall';
@@ -32,6 +33,7 @@ export function Home() {
       </section>
       <Story />
       <Network />
+      <Alerts />
       <Inside />
       <Close />
     </main>
@@ -121,15 +123,50 @@ function Network() {
   );
 }
 
-/** Where to check what this site says about itself. The keyhole opens as the section arrives. */
-function Inside() {
+/** True while most of a section is on the screen. */
+function useOnScreen() {
   const ref = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false);
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    const seen = new IntersectionObserver(([e]) => setOpen(e.isIntersecting), { threshold: 0.45 });
+    const seen = new IntersectionObserver(([e]) => setOn(e.isIntersecting), { threshold: 0.45 });
     seen.observe(ref.current!);
     return () => seen.disconnect();
   }, []);
+  return [ref, on] as const;
+}
+
+/** The bell rings when the section arrives, and the message drops in under it. */
+function Alerts() {
+  const [ref, on] = useOnScreen();
+  return (
+    <section className={`alerts ${on ? 'on' : ''}`} ref={ref}>
+      <Bell className="alerts-bell" seed={HERO[1].id} ring={on ? 1 : 0} />
+      <h2>
+        A new key?
+        <br />
+        Your phone
+        <br />
+        rings.
+      </h2>
+      <div className="alerts-foot">
+        <div>
+          <p>Usually within a minute of the approval. Free, with no email and no phone number.</p>
+          <a className="btn" href="#/watch">
+            Watch a wallet
+          </a>
+        </div>
+        <blockquote>
+          <b>Swap app has a key to your wallet</b>
+          It can take up to 5,000 USDC from GABC…WXYZ until January 21, 2027. If you did not mean this, cancel the approval or move your coins now.
+        </blockquote>
+      </div>
+    </section>
+  );
+}
+
+/** Where to check what this site says about itself. The keyhole opens as the section arrives. */
+function Inside() {
+  const [ref, open] = useOnScreen();
   return (
     <section className={`inside ${open ? 'open' : ''}`} ref={ref}>
       <svg viewBox="0 0 100 180" className="inside-hole" aria-hidden="true">

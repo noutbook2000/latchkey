@@ -55,6 +55,11 @@ check, down to the exact amount and end date. A network fee above 1 XLM is refus
 | **The site is replaced** by someone else's code | The site is static files, with no server of its own. Your wallet shows the calls it signs. | A changed site can ask for anything and skip its own check. The wallet's screen is the last line. | |
 | **The test wallet's key** leaks | It is made for testnet, holds play money, and the site signs nothing on mainnet. | The key sits in the browser's local storage, where any script on the page could read it. Don't send real coins to it. | |
 | **Your address** is seen | There are no accounts and no analytics. The address you check stays after the `#` in the link, which browsers don't send to the site's host. | The public Stellar servers that answer the search see it, together with your IP address. | |
+| **A fake alert** sends you to a page that steals coins | Alerts go to a topic with a random name, 80 bits long, kept by your browser and your phone. The entry on the list is sealed for the watcher (P-256, AES-GCM), so nobody can look the name up. | Whoever learns the name can post to it. ntfy.sh sees names and messages. | `an entry shows neither the wallet nor the topic, and never looks the same twice`, `a copied, changed or made-up entry does not open` |
+| **A rogue coin speaks through an alert.** A coin picks its own name, and the name could hold a link | Only letters and digits, 12 at most, get into a message. Anything else becomes "a coin". | None known. | `a made-up coin can neither drown real alerts nor put its words into a message` |
+| **Someone drowns the real alert.** Anyone can deploy a coin that says you approved something, hundreds of times | Alerts about such coins stop after five per topic in a run, and half of the messages are kept for coins run by Stellar's own asset contract, whose approvals can't be made up. | Someone could sign up many busy wallets and use up the free messages of ntfy.sh for that hour. Alerts then wait for the next run. | the same test |
+| **An alert is lost** | What could not be delivered stays in line, and the next run starts before it. An approval nobody could read rings anyway after three tries. | The watcher runs on GitHub's free schedule and can be away for up to an hour. Testnet is wiped a few times a year, and the list with it: the alerts page then says to start again, but only when you open it. | `while ntfy is down the alert waits, and the next run starts before it`, `while a network is down its alert waits too, and does not hold up anything else`, `an approval nobody can read rings after three tries instead of staying silent` |
+| **Who watches whom** leaks | Entries are sealed and sent from accounts used once. The watcher's log holds counts only. | The watcher's key opens the whole list. Whoever got it could read every wallet and topic, and send fake alerts. It can't touch any coins. | `the log never names a wallet or a topic` |
 | **The demo apps** are taken for real ones | They exist on testnet only. Anyone can make them take coins from a wallet that approved them, which is the point of the demo, and anyone can make them give everything back to its owner. | None of this would exist on mainnet. | `takes_nothing_without_an_approval`, `gives_everything_back_once_and_only_to_the_owner` |
 
 ## What Latchkey does not see
@@ -89,6 +94,9 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
   a slow server made a wallet look safe. Now it counts as unread, and the page says so.
 - **"Refused" when the network was down.** The demo showed any error as proof that the app had lost
   its key. Now only the token's own answer, error 9, counts.
+- **Anyone could spoil your search.** An `approve` event with a value of the wrong shape, from any contract
+  and with your address in it, made the search of recent events fail. Now such events are skipped: they
+  can't be approvals.
 - **One bad token could keep the whole list open**, and the page did not say which. Found while
   writing this document; see the third row of the table.
 - **The demo approvals skipped the check** that everything else goes through. Found the same way.
@@ -101,9 +109,10 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
   the ledger entries of one mainnet wallet and closes its 10 real approvals with the built wasm, on
   this machine only: one signature, every approval at zero, every balance untouched, 4.1 million
   instructions of the 400 million a transaction may use.
-- **38 site tests** on what stands around the signature, and two live runs on testnet
-  (`npm run test:demo`, `npm run test:keys`).
-- **Breaking it on purpose.** Nine changes that should be caught were made one at a time, five in the
-  contract and four in the site's check. The tests failed on every one.
+- **54 site tests**: 38 on what stands around the signature, 16 on the alerts. Three live runs on testnet
+  (`npm run test:demo`, `npm run test:keys`, `npm run test:watch`), the last one through the real ntfy.sh.
+- **Breaking it on purpose.** Twenty changes that should be caught were made one at a time: five in the
+  contract, four in the site's check and eleven in the alerts. The tests failed on every one. One of the
+  last eleven got through at first, and has a test of its own now.
 - **Not checked:** wallet extensions. Everything above ran with the test wallet, which signs the same
   requests without a window of its own.

@@ -2,15 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { parseAddress } from '../lib/approvals';
 import { EXAMPLE } from '../lib/config';
 
-/** Paste a mainnet address, go to its report. Only looks: nothing to connect or sign. */
-export function AddressForm({ start = '' }: { start?: string }) {
+/** Paste an address, go to its report or to its alerts. Only looks: nothing to connect or sign. */
+export function AddressForm({ start = '', to = 'check' }: { start?: string; to?: 'check' | 'watch' }) {
   const [text, setText] = useState(start);
   const [wrong, setWrong] = useState(false);
   const go = (e: FormEvent) => {
     e.preventDefault();
     const address = parseAddress(text);
     setWrong(!address);
-    if (address) location.hash = `#/check/${address}`;
+    if (address) location.hash = `#/${to}/${address}`;
   };
   return (
     <form className="address" onSubmit={go}>
@@ -31,14 +31,16 @@ export function AddressForm({ start = '' }: { start?: string }) {
           aria-describedby="address-note"
         />
         <button className="btn" type="submit">
-          Check
+          {to === 'check' ? 'Check' : 'Next'}
         </button>
-        <a className="btn plain" href={`#/check/${EXAMPLE.address}`}>
-          See an example
-        </a>
+        {to === 'check' && (
+          <a className="btn plain" href={`#/check/${EXAMPLE.address}`}>
+            See an example
+          </a>
+        )}
       </div>
       <p id="address-note" className={wrong ? 'wrong' : ''} role={wrong ? 'alert' : undefined}>
-        {wrong ? 'That is not a Stellar address. It starts with G or C and has 56 characters.' : 'Only looks. Nothing to connect, nothing to sign.'}
+        {wrong ? 'That is not a Stellar address. It starts with G or C and has 56 characters.' : to === 'check' ? 'Only looks. Nothing to connect, nothing to sign.' : 'No email, no phone number, nothing to sign.'}
       </p>
     </form>
   );

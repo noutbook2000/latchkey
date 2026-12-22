@@ -156,6 +156,11 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
     setBusy('');
   }
 
+  const alerts = (
+    <a className="btn plain" href={`#/watch/${wallet.address}`}>
+      Tell me about new keys
+    </a>
+  );
   const signing = wallet.kind === 'test' ? 'Working' : `Sign it in ${wallet.name}`;
   const who = (
     <p className="who">
@@ -284,9 +289,12 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
           {notice ? <Say notice={notice} /> : <p className="lead">No app can take testnet coins from this wallet.</p>}
           <Doubts report={report} again={search} />
           <p className="lead after">To try this page, give {missing.length} demo apps a key. Each one is a signature, because Stellar approves one app at a time.</p>
-          <button className="btn after" disabled={!!busy} onClick={practise}>
-            {giving ? `Key ${giving} of ${missing.length}${wallet.kind === 'test' ? '' : `: sign it in ${wallet.name}`}` : `Give ${missing.length} demo apps a key`}
-          </button>
+          <div className="wallets">
+            <button className="btn" disabled={!!busy} onClick={practise}>
+              {giving ? `Key ${giving} of ${missing.length}${wallet.kind === 'test' ? '' : `: sign it in ${wallet.name}`}` : `Give ${missing.length} demo apps a key`}
+            </button>
+            {alerts}
+          </div>
           {who}
         </div>
       </main>
@@ -350,6 +358,7 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
           );
         })}
       </ul>
+      <div className="next">{alerts}</div>
       <button className="take" disabled={!!busy || now.length === 0} onClick={takeBack}>
         <span>{busy === 'close' ? signing : now.length === 0 ? 'Tick a key to take it back' : `Take back ${now.length === 1 ? 'one key' : `${now.length} keys`}`}</span>
         {now.length > 0 && busy !== 'close' && <small>{chosen.length > MOST_AT_ONCE ? `One signature, ${MOST_AT_ONCE} at a time` : 'One signature'}</small>}

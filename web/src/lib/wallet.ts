@@ -71,6 +71,8 @@ function savedTestWallet(): Wallet | null {
   }
 }
 
+export const isMyTestWallet = (address: string) => savedTestWallet()?.address === address;
+
 async function createTestWallet(): Promise<Wallet> {
   const kp = Keypair.random();
   await fund(kp.publicKey());

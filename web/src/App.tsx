@@ -3,12 +3,14 @@ import { Check } from './screens/Check';
 import { Demo } from './screens/Demo';
 import { Home } from './screens/Home';
 import { Mine } from './screens/Mine';
+import { Watch } from './screens/Watch';
 
 const TITLES: Record<string, string> = {
   '': 'Latchkey: who still has a key to your wallet?',
   demo: 'Demo · Latchkey',
   check: 'Check a wallet · Latchkey',
   mine: 'Your keys · Latchkey',
+  watch: 'Alerts · Latchkey',
 };
 
 export function App() {
@@ -41,7 +43,7 @@ export function App() {
           Demo
         </a>
       </nav>
-      {page === 'demo' ? <Demo /> : page === 'mine' ? <Mine /> : page === 'check' ? <Check address={arg} /> : <Home />}
+      {page === 'demo' ? <Demo /> : page === 'mine' ? <Mine /> : page === 'check' ? <Check address={arg} /> : page === 'watch' ? <Watch address={arg} /> : <Home />}
     </>
   );
 }

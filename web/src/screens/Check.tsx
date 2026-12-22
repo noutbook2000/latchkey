@@ -117,7 +117,10 @@ function Result({ report, again }: { report: Report; again: () => void }) {
           {list.length > 0 && 'An open approval is not proof of anything bad. Latchkey can close approvals on testnet; on mainnet it only looks for now. '}
           One kind of key can escape us: older than 7 days, sent by an app for you, to an app nobody else used this week.
         </p>
-        <a className="btn" href="#/demo">
+        <a className="btn" href={`#/watch/${report.address}`}>
+          Tell me about new keys
+        </a>
+        <a className="btn plain" href="#/demo">
           See how closing works
         </a>
         <a className="btn plain" href="#/check">

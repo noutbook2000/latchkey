@@ -10,3 +10,4 @@ dist/
 .DS_Store
 test_snapshots/
 *.tsbuildinfo
+watcher-state.json
