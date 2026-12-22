@@ -1,6 +1,7 @@
 // The wallet's balance in the demo. When an app takes coins, they leave one by one and fly to the
 // key that let it.
 import { useEffect, useRef, useState } from 'react';
+import { TAKEN } from '../lib/demo';
 import { whole } from '../lib/format';
 
 const COINS = 10;
@@ -18,8 +19,8 @@ export function Balance({ value, to }: { value: number; to: string }) {
     const was = before.current;
     before.current = value;
     const key = document.querySelector<SVGGElement>(`[data-key="${to}"]`)?.getScreenCTM();
-    // A fee is too small to show, and more coins than before means a new wallet.
-    if (was - value < 1 || !key || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Only what an app takes flies. Less is a network fee, and more coins than before means a new wallet.
+    if (was - value < TAKEN / 2 || !key || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setShown(value);
       return;
     }

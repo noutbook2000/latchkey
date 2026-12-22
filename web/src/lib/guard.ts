@@ -4,11 +4,15 @@
 // `approve`, and the wallet signs the whole tree of calls the simulation found. A rogue token can
 // make that tree longer: its `approve` may ask for a transfer of the owner's other coins. So before
 // the wallet sees the transaction, the tree must be exactly the list and nothing else.
-import { Address, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Address, Networks, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
 
 export type Permit = { token: string; spender: string };
-/** The most a wallet may be asked to pay the network, in stroops: 1 XLM. A real request costs under 0.01. */
-const MOST_FEE = 10_000_000n;
+/**
+ * The most a wallet may be asked to pay the network, in stroops: 1 XLM. A real request costs under
+ * 0.01. On testnet it is 100 XLM of play money: when testnet is full, storage there gets thousands of
+ * times dearer within hours.
+ */
+const mostFee = (passphrase: string) => (passphrase === Networks.TESTNET ? 1_000_000_000n : 10_000_000n);
 
 export class UnsafeRequest extends Error {
   constructor(what: string) {
@@ -42,7 +46,7 @@ export function readRequest(txXdr: string, passphrase: string): Call[] {
   const tx = TransactionBuilder.fromXDR(txXdr, passphrase);
   if ('innerTransaction' in tx) throw new UnsafeRequest('the transaction is wrapped in another one.');
   if (tx.operations.length !== 1) throw new UnsafeRequest('the transaction does more than one thing.');
-  if (BigInt(tx.fee) > MOST_FEE) throw new UnsafeRequest('the network fee is far too high.');
+  if (BigInt(tx.fee) > mostFee(passphrase)) throw new UnsafeRequest('the network fee is far too high.');
   const op = tx.operations[0];
   if (op.type !== 'invokeHostFunction') throw new UnsafeRequest('the transaction is not a contract call.');
   return (op.auth ?? []).map((a) => readCall(get(a, 'rootInvocation')));

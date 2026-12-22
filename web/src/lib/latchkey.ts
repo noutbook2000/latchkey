@@ -70,10 +70,11 @@ export function lowerKey(signer: Signer, permit: Permit, keep: bigint, until: nu
   return invoke(testnet, safe, TESTNET.latchkey, 'lower', [sv.addr(signer.address), permitVal(permit), sv.i128(keep), sv.u32(until)]);
 }
 
-/** Lets a demo app take up to `amount` of testnet XLM for 30 days: a key to practise on. */
+/** Lets a demo app take up to `amount` of testnet XLM for a day: a key to practise on.
+ * The network charges for every day, and a lot when testnet is full. */
 export async function giveKey(signer: Signer, spender: string, amount: bigint) {
   const { sequence } = await testnet.server.getLatestLedger();
-  const until = sequence + 30 * DAY_LEDGERS;
+  const until = sequence + DAY_LEDGERS;
   const permit = { token: TESTNET.token, spender };
   const safe = guarded(signer, (x, p) => assertOnlyApproves(x, p, signer.address, permit, amount, until));
   return invoke(testnet, safe, TESTNET.token, 'approve', [sv.addr(signer.address), sv.addr(spender), sv.i128(amount), sv.u32(until)]);

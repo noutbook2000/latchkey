@@ -24,10 +24,12 @@ refused('refuses another function', close([approve(USDC)], LATCHKEY, 'lower'));
 refused('refuses a request with nothing to sign for');
 
 test('refuses a network fee far above the real one', () => {
-  const asks = (fee: string) => () =>
-    assertOnlyCloses(requestFor(fee, close([approve(USDC)])), Networks.TESTNET, LATCHKEY, owner, permits);
-  asks('10000000')();
-  assert.throws(asks('10000001'), UnsafeRequest);
+  const asks = (fee: string, network = Networks.TESTNET) => () =>
+    assertOnlyCloses(requestFor(fee, close([approve(USDC)])), network, LATCHKEY, owner, permits);
+  asks('10000000', Networks.PUBLIC)();
+  assert.throws(asks('10000001', Networks.PUBLIC), UnsafeRequest);
+  asks('1000000000')(); // play money, and testnet can get dear
+  assert.throws(asks('1000000001'), UnsafeRequest);
 });
 
 // lower: one approval, to exactly the amount and the end the visitor saw

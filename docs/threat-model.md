@@ -36,7 +36,8 @@ That is why the site reads the tree before the wallet sees it
 ([`guard.ts`](../web/src/lib/guard.ts)). It must hold one Latchkey call for this owner and, under it,
 only `approve(owner, app, 0, 0)` for pairs that were on the list, with nothing below them. Anything
 else stops the request, and the wallet is never asked. `lower` and the demo approvals have the same
-check, down to the exact amount and end date. A network fee above 1 XLM is refused too.
+check, down to the exact amount and end date. A network fee above 1 XLM is refused too (100 on
+testnet, where storage can get thousands of times dearer within hours and the coins are play money).
 
 ## Threats
 

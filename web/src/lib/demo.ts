@@ -44,7 +44,7 @@ export class DemoRun {
     return xlm(await testnet.read<bigint>(TESTNET.token, 'balance', [sv.addr(this.owner.address)]));
   }
 
-  /** The owner lets app `i` take up to 5,000 XLM for the next 30 days. */
+  /** The owner lets app `i` take up to 5,000 XLM for the next 24 hours. */
   approve(i: number) {
     return giveKey(this.owner, APPS[i].id, units(APPROVED));
   }

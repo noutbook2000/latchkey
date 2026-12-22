@@ -17,7 +17,7 @@ const TEXT: Record<Step, { title: string; text: string; button: string }> = {
   },
   approved: {
     title: 'Three apps can take your coins.',
-    text: `Each may take up to ${whole(APPROVED)} XLM in the next 30 days. You can close their sites. The keys stay.`,
+    text: `Each may take up to ${whole(APPROVED)} XLM in the next 24 hours. You can close their sites. The keys stay.`,
     button: 'Let one use its key',
   },
   taken: {
