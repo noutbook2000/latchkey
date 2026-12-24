@@ -115,5 +115,7 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
 - **Breaking it on purpose.** Twenty changes that should be caught were made one at a time: five in the
   contract, four in the site's check and eleven in the alerts. The tests failed on every one. One of the
   last eleven got through at first, and has a test of its own now.
-- **Not checked:** wallet extensions. Everything above ran with the test wallet, which signs the same
-  requests without a window of its own.
+- **Wallet extensions.** Everything above ran with the test wallet, which signs the same requests without
+  a window of its own. One run by hand used Varial on testnet: three approvals given, all three closed
+  with one signature, every limit back at zero. **Not checked:** xBull, Albedo, Hana and Rabet, and
+  lowering a limit with an extension.

@@ -92,8 +92,9 @@ and what is left over are in the **[threat model](docs/threat-model.md)**.
 | **[Demo](https://latchkey-plum.vercel.app/#/demo)** | testnet | Approve three apps, watch a stranger use one, close all three, watch it fail. |
 
 *Your keys* works with a test wallet made in the browser (nothing to install) and with Varial
-(formerly Freighter), xBull, Albedo, Hana and Rabet. So far it has been run from start to finish with
-the test wallet only.
+(formerly Freighter), xBull, Albedo, Hana and Rabet. It has been run on testnet with the test wallet and
+with Varial: three apps got a key, and one signature took all three back. The other four wallets have not
+been tried yet.
 
 There is no server of ours, no account and no analytics. The site talks to public Stellar servers
 directly, and to ntfy.sh on the alerts page.
