@@ -44,6 +44,21 @@ export const NETWORK = network as {
   apps: KnownApp[];
 };
 
+/**
+ * Apps with no published name, told by what their code does. The card one is the biggest on mainnet:
+ * its factory CAYEDQP7… has the functions of the card contract Stripe runs on Base (create an issuer,
+ * fixed destinations, spending limits, transfer to destination). Stripe does not list Stellar in its
+ * docs, so this stays a guess and the site says so.
+ */
+export const LOOKS_LIKE: Record<string, { name: string; like: string; so: string; url: string }> = {
+  CCZD3AOPOWAABLQCNAUXSDOBAQODUIUEGX36SGQPK6YQD3CQGTYVN6QT: {
+    name: 'A payment card',
+    like: 'Stripe’s card contracts',
+    so: 'If you pay with a card from this wallet, the card stops when this key is gone.',
+    url: 'https://docs.stripe.com/issuing/bridge-stablecoin-cards/contract-security',
+  },
+};
+
 export const testnet = new Chain([TESTNET.rpc], TESTNET.passphrase);
 export const mainnet = new Chain(MAINNET.rpcs, MAINNET.passphrase, 8);
 
@@ -71,7 +86,7 @@ export const ON_MAINNET: Place = {
   ...MAINNET,
   chain: mainnet,
   known: NETWORK.apps.flatMap((a) => a.tokens.map((token) => ({ token, spender: a.spender }))),
-  names: new Map(NETWORK.apps.map((a) => [a.spender, a.name])),
+  names: new Map(NETWORK.apps.map((a) => [a.spender, a.name ?? LOOKS_LIKE[a.spender]?.name])),
 };
 export const ON_TESTNET: Place = {
   ...TESTNET,

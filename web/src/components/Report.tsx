@@ -1,6 +1,7 @@
 // The pieces every list of keys is made of, on mainnet and on testnet.
 import { useEffect, useState } from 'react';
 import type { Approval, Report, Source } from '../lib/approvals';
+import { LOOKS_LIKE } from '../lib/config';
 import { and, coins, day, shortAddress } from '../lib/format';
 import { Ring } from './Ring';
 
@@ -69,6 +70,7 @@ export const nameOf = (a: Approval) => a.app ?? `App ${shortAddress(a.spender)}`
 
 /** "Swap app can take 5,000 XLM" and the terms under it. */
 export function KeyWords({ a, explorer }: { a: Approval; explorer: string }) {
+  const guess = LOOKS_LIKE[a.spender];
   return (
     <>
       <h2>
@@ -81,6 +83,15 @@ export function KeyWords({ a, explorer }: { a: Approval; explorer: string }) {
           See this app on Stellar Expert
         </a>
       </p>
+      {guess && (
+        <p>
+          This app has no published name. We call it a card because it works like{' '}
+          <a href={guess.url} target="_blank" rel="noreferrer">
+            {guess.like}
+          </a>
+          . {guess.so}
+        </p>
+      )}
     </>
   );
 }

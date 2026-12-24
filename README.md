@@ -1,5 +1,7 @@
 # Latchkey
 
+[![ci](https://github.com/noutbook2000/latchkey/actions/workflows/ci.yml/badge.svg)](https://github.com/noutbook2000/latchkey/actions/workflows/ci.yml) [![watcher](https://github.com/noutbook2000/latchkey/actions/workflows/watcher.yml/badge.svg)](https://github.com/noutbook2000/latchkey/actions/workflows/watcher.yml)
+
 **Who still has a key to your Stellar wallet?** Latchkey shows every app and AI agent that can still
 take your coins, and takes their keys back with one signature.
 
@@ -19,7 +21,12 @@ until the approval runs out. On Stellar that can be 180 days. Closing the tab ch
 
 On December 22, 2026 we read a week of approvals on mainnet. **4,947 USDC approvals from that week
 were still open, and $912,259 could be taken from 3,741 wallets with no new signature.** Most of these
-approvals are normal: apps need them to work. But their owners should be able to see them, and to
+approvals are normal: apps need them to work. 4,874 of them belong to
+[one app](https://stellar.expert/explorer/public/contract/CCZD3AOPOWAABLQCNAUXSDOBAQODUIUEGX36SGQPK6YQD3CQGTYVN6QT)
+with no published name. Its [factory](https://stellar.expert/explorer/public/contract/CAYEDQP77XRVCJU47XYI23W5JQSHI72Q2SNAO3HVLY7OKB36JQRM2HQ2)
+has the functions of the [card contract Stripe runs on Base](https://docs.stripe.com/issuing/bridge-stablecoin-cards/contract-security),
+so these look like payment cards that spend straight from a wallet. That is our reading of the code:
+Stripe's docs don't list Stellar. The owners should still be able to see such keys, and to
 close the ones they are done with. `node scripts/scan-network.mjs` counts it again.
 
 AI agents make this more urgent. An agent that pays for you holds exactly this kind of key.
@@ -104,7 +111,7 @@ The demo apps are ours. They stand in for apps you once approved, and work with 
 Addresses and wasm hashes are in [`deployments/testnet.json`](deployments/testnet.json), and the hash
 of a local build matches the contract on chain.
 
-## Run it yourself
+## How to run
 
 The site, with Node 22.12 or newer. The last command prints the address to open:
 
@@ -122,7 +129,8 @@ npm run test:demo
 npm run test:keys
 ```
 
-`npm test` runs 54 tests on what stands around the signature and on the alerts. The other two walk the demo and the
+`npm test` runs 54 tests on what stands around the signature and on the alerts. They, the contract
+tests and both builds run on every push ([`ci.yml`](.github/workflows/ci.yml)). The other two walk the demo and the
 *Your keys* page live on testnet, about 40 seconds each, with fresh wallets from the faucet.
 
 Alerts need a list and a key of your own. The first command makes both, on testnet, and puts the key in
@@ -177,6 +185,7 @@ web/watcher          sends the alerts
 scripts              testnet deploy and end-to-end run, the mainnet count
 deployments          testnet addresses, wasm hashes and the watch list
 docs                 threat model
+AGENTS.md            how the code fits together, commands, rules that are easy to break
 ```
 
 ## License

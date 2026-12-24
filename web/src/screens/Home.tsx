@@ -4,7 +4,7 @@ import { Bell } from '../components/Bell';
 import { KeyArt } from '../components/Key';
 import { Ring, type RingKey } from '../components/Ring';
 import { Wall } from '../components/Wall';
-import { INSIDE, NETWORK } from '../lib/config';
+import { INSIDE, LOOKS_LIKE, NETWORK } from '../lib/config';
 import { day, whole } from '../lib/format';
 
 /** Real apps that hold approvals on mainnet right now, cut into keys. */
@@ -115,7 +115,8 @@ function Network() {
       <h2 className="money">${whole(NETWORK.usd)}</h2>
       <p className="lead">
         That much USDC could be taken from {whole(NETWORK.wallets)} Stellar wallets on {day(NETWORK.asOf)}, with no new signature. Each key below is one open
-        approval from the last {NETWORK.days} days. The {whole(top.open)} black ones all belong to one app.
+        approval from the last {NETWORK.days} days. The {whole(top.open)} black ones all belong to one app
+        {LOOKS_LIKE[top.spender] ? `, and it works like ${LOOKS_LIKE[top.spender].like}: people seem to pay by card straight from their wallet.` : '.'}
       </p>
       <Wall total={NETWORK.open} oneApp={top.open} />
       <p className="lead">Most of these keys are normal: apps need them to work. You should still know who has yours.</p>
