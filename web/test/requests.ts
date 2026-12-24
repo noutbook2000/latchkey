@@ -7,7 +7,8 @@ export const LATCHKEY = contract(1);
 export const USDC = contract(2);
 export const ROGUE = contract(3);
 export const APP = contract(4);
-export const owner = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
+export const ownerKey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9));
+export const owner = ownerKey.publicKey();
 export const thief = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 8)).publicKey();
 export const permits = [
   { token: USDC, spender: APP },

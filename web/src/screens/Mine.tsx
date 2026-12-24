@@ -1,35 +1,42 @@
-// Your own wallet, on testnet: see who has a key, take keys back with one signature, or lower one.
+// Your own wallet. On mainnet: see who has a key and take keys back, one signature each. On testnet,
+// for practice: the same with one signature for the whole list, and a lower limit for a key you keep.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Doubts, doubtsOf, idOf, KeyWords, nameOf, Searching } from '../components/Report';
 import { Ring, type RingKey } from '../components/Ring';
 import { findApprovals, type Approval, type Report, type Source } from '../lib/approvals';
-import { ON_TESTNET, TESTNET } from '../lib/config';
+import { ON_MAINNET, ON_TESTNET, TESTNET, type Place } from '../lib/config';
 import { and, coins, day, shortAddress } from '../lib/format';
-import { closeKeys, explain, fund, giveKey, isFunded, lowerKey, MOST_AT_ONCE, SpoiledBy, toUnits } from '../lib/latchkey';
-import { connectWallet, disconnect, installed, pickTestWallet, resumeWallet, WalletMissing, WALLETS, type Wallet, type WalletId } from '../lib/wallet';
+import { closeKey, closeKeys, explain, fund, giveKey, isFunded, lowerKey, MOST_AT_ONCE, SpoiledBy, toUnits } from '../lib/latchkey';
+import { connectWallet, disconnect, installed, pickTestWallet, resumeWallet, WalletMissing, walletsOn, type Wallet } from '../lib/wallet';
 
-const DEMO_APPS = TESTNET.apps.map((a) => a.id);
+const appsOn = (place: Place) => [...new Set(place.known.map((k) => k.spender))];
 
-export function Mine() {
+export function Mine({ real }: { real: boolean }) {
+  const place = real ? ON_MAINNET : ON_TESTNET;
+  return <Wallets key={place.id} place={place} />;
+}
+
+function Wallets({ place }: { place: Place }) {
   const [wallet, setWallet] = useState<Wallet | null | undefined>(undefined);
   useEffect(() => {
     let current = true;
-    resumeWallet().then(
+    resumeWallet(place).then(
       (w) => current && setWallet(w),
       () => current && setWallet(null),
     );
     return () => {
       current = false;
     };
-  }, []);
+  }, [place]);
   if (wallet === undefined) return <main className="check empty" />;
-  if (!wallet) return <Connect onWallet={setWallet} />;
+  if (!wallet) return <Connect place={place} onWallet={setWallet} />;
   return (
     <Keys
       key={wallet.address}
+      place={place}
       wallet={wallet}
       leave={() => {
-        disconnect();
+        disconnect(place);
         setWallet(null);
       }}
     />
@@ -38,14 +45,15 @@ export function Mine() {
 
 // ───────────── no wallet yet ─────────────
 
-function Connect({ onWallet }: { onWallet: (w: Wallet) => void }) {
+function Connect({ place, onWallet }: { place: Place; onWallet: (w: Wallet) => void }) {
+  const real = place.id === 'mainnet';
   const [busy, setBusy] = useState('');
   const [error, setError] = useState<ReactNode>('');
 
   // Also loads the web wallets, so their window can open straight from the click.
   useEffect(() => {
-    for (const w of WALLETS) if (w.web) installed(w.id).catch(() => {});
-  }, []);
+    for (const w of walletsOn(place)) if (w.web) installed(w.id).catch(() => {});
+  }, [place]);
 
   async function use(name: string, get: () => Promise<Wallet>) {
     setBusy(name);
@@ -60,8 +68,8 @@ function Connect({ onWallet }: { onWallet: (w: Wallet) => void }) {
             {e.wallet.name} is not in this browser.{' '}
             <a href={e.wallet.url} target="_blank" rel="noreferrer">
               Get {e.wallet.name}
-            </a>{' '}
-            or use a test wallet.
+            </a>
+            {!real && ' or use a test wallet'}.
           </>
         ) : (
           explain(e)
@@ -79,13 +87,19 @@ function Connect({ onWallet }: { onWallet: (w: Wallet) => void }) {
         your keys.
       </h1>
       <div>
-        <p className="lead">This page works on testnet, with play money. The test wallet is made in this browser: nothing to install, nothing to lose.</p>
+        <p className="lead">
+          {real
+            ? 'This page works on mainnet, with your real wallet. It only ever asks you to sign one thing: “this app may take zero”.'
+            : 'This page works on testnet, with play money. The test wallet is made in this browser: nothing to install, nothing to lose.'}
+        </p>
         <div className="wallets">
-          <button className="btn" disabled={!!busy} onClick={() => use('test', pickTestWallet)}>
-            {busy === 'test' ? 'Making your wallet' : 'Use a test wallet'}
-          </button>
-          {WALLETS.map((w) => (
-            <button key={w.id} className="btn plain" disabled={!!busy} onClick={() => use(w.id, () => connectWallet(w.id as WalletId))}>
+          {!real && (
+            <button className="btn" disabled={!!busy} onClick={() => use('test', pickTestWallet)}>
+              {busy === 'test' ? 'Making your wallet' : 'Use a test wallet'}
+            </button>
+          )}
+          {walletsOn(place).map((w) => (
+            <button key={w.id} className="btn plain" disabled={!!busy} onClick={() => use(w.id, () => connectWallet(w.id, place))}>
               {busy === w.id ? `Waiting for ${w.name}` : w.name}
             </button>
           ))}
@@ -95,6 +109,9 @@ function Connect({ onWallet }: { onWallet: (w: Wallet) => void }) {
             {error}
           </p>
         )}
+        <p className="who">
+          <a href={real ? '#/mine' : '#/mine/mainnet'}>{real ? 'Practise on testnet first' : 'Use your real wallet on mainnet'}</a>
+        </p>
       </div>
     </main>
   );
@@ -105,7 +122,10 @@ function Connect({ onWallet }: { onWallet: (w: Wallet) => void }) {
 type Notice = { text: string; hash?: string; bad?: boolean };
 const PRACTICE = 5_000;
 
-function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
+function Keys({ place, wallet, leave }: { place: Place; wallet: Wallet; leave: () => void }) {
+  const real = place.id === 'mainnet';
+  /** One signature for the whole list needs the Latchkey contract. Without it every key has its own. */
+  const batch = !!place.latchkey;
   const [funded, setFunded] = useState<boolean | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [done, setDone] = useState<Source[]>([]);
@@ -122,13 +142,18 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
     setDone([]);
     setReport(null);
     try {
-      const has = await isFunded(wallet.address);
+      // A real wallet can have keys out without being on the ledger itself, so there we always look.
+      const has = place.id === 'mainnet' || (await isFunded(wallet.address));
       setFunded(has);
-      if (has) setReport(await findApprovals(wallet.address, (s) => setDone((d) => [...d, s]), ON_TESTNET));
+      if (!has) return;
+      const found = await findApprovals(wallet.address, (s) => setDone((d) => [...d, s]), place);
+      // Real apps stop working without their key, so on mainnet nothing is ticked until you tick it.
+      if (place.id === 'mainnet') setKept(new Set(found.approvals.map(idOf)));
+      setReport(found);
     } catch (e) {
       setTrouble(explain(e));
     }
-  }, [wallet.address]);
+  }, [wallet.address, place]);
   useEffect(() => {
     search();
   }, [search]);
@@ -144,10 +169,10 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
     }
     try {
       const before = report?.approvals ?? [];
-      const fresh = await findApprovals(wallet.address, () => {}, ON_TESTNET, before);
+      const fresh = await findApprovals(wallet.address, () => {}, place, before);
       // Keys keep their place on the page, whatever their limits are now.
-      const place = new Map(before.map((a, i) => [idOf(a), i]));
-      fresh.approvals.sort((a, b) => (place.get(idOf(a)) ?? before.length) - (place.get(idOf(b)) ?? before.length));
+      const seat = new Map(before.map((a, i) => [idOf(a), i]));
+      fresh.approvals.sort((a, b) => (seat.get(idOf(a)) ?? before.length) - (seat.get(idOf(b)) ?? before.length));
       setReport((r) => ({ ...fresh, failed: r?.failed ?? [], historyCut: r?.historyCut ?? false }));
     } catch (e) {
       setTrouble(explain(e));
@@ -165,10 +190,10 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
   const who = (
     <p className="who">
       {wallet.name}{' '}
-      <a href={`${TESTNET.explorer}/account/${wallet.address}`} target="_blank" rel="noreferrer">
+      <a href={`${place.explorer}/account/${wallet.address}`} target="_blank" rel="noreferrer">
         {shortAddress(wallet.address)}
       </a>
-      , testnet.{' '}
+      , {place.id}.{' '}
       <button className="link" onClick={leave} disabled={!!busy}>
         Disconnect
       </button>
@@ -219,18 +244,18 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
           >
             {busy ? 'Asking the faucet' : 'Get 10,000 free XLM'}
           </button>
-          {notice && <Say notice={notice} />}
+          {notice && <Say notice={notice} explorer={place.explorer} />}
           {who}
         </div>
       </main>
     );
   }
 
-  if (!report) return <Searching done={done} apps={DEMO_APPS} known="The three demo apps" />;
+  if (!report) return <Searching done={done} apps={appsOn(place)} known={real ? undefined : 'The three demo apps'} />;
 
   const list = report.approvals;
   const chosen = list.filter((a) => !kept.has(idOf(a)));
-  const now = chosen.slice(0, MOST_AT_ONCE);
+  const now = batch ? chosen.slice(0, MOST_AT_ONCE) : chosen;
   const toggle = (id: string) =>
     setKept((k) => {
       const next = new Set(k);
@@ -238,7 +263,27 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
       return next;
     });
 
-  const takeBack = () =>
+  /** Without the contract: one after another, and whatever went through stays closed. */
+  const takeBackOneByOne = () =>
+    act('close', async () => {
+      let hash = '';
+      let closed = 0;
+      for (const [i, a] of now.entries()) {
+        setBusy(`close ${i + 1}`);
+        try {
+          hash = (await closeKey(wallet, a, place)).hash;
+        } catch (e) {
+          if (!closed) throw e;
+          return { text: `${closed === 1 ? 'One key' : `${closed} keys`} taken back, ${now.length - closed} still out. ${explain(e)}`, hash, bad: true };
+        }
+        closed++;
+        setGone((g) => new Set(g).add(idOf(a)));
+      }
+      await new Promise((r) => setTimeout(r, 1_300)); // let the last one fall
+      return { text: `${closed === 1 ? 'One key' : `${closed} keys`} taken back.`, hash };
+    });
+
+  const takeBackTogether = () =>
     act('close', async () => {
       const sent = await closeKeys(wallet, now).catch((e) => {
         if (e instanceof SpoiledBy) return e;
@@ -263,6 +308,8 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
       return left.length ? { text: `${text} ${left.length} would not close: the token itself refused.`, hash, bad: true } : { text, hash };
     });
 
+  const takeBack = batch ? takeBackTogether : takeBackOneByOne;
+
   const missing = TESTNET.apps.filter((a) => !list.some((k) => k.spender === a.id));
   const practise = () =>
     act('give', async () => {
@@ -286,13 +333,15 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
           {notice && !notice.bad ? 'left.' : unsure ? 'found.' : 'out.'}
         </h1>
         <div>
-          {notice ? <Say notice={notice} /> : <p className="lead">No app can take testnet coins from this wallet.</p>}
+          {notice ? <Say notice={notice} explorer={place.explorer} /> : <p className="lead">No app can take {real ? '' : 'testnet '}coins from this wallet.</p>}
           <Doubts report={report} again={search} />
-          <p className="lead after">To try this page, give {missing.length} demo apps a key. Each one is a signature, because Stellar approves one app at a time.</p>
+          {!real && <p className="lead after">To try this page, give {missing.length} demo apps a key. Each one is a signature, because Stellar approves one app at a time.</p>}
           <div className="wallets">
-            <button className="btn" disabled={!!busy} onClick={practise}>
-              {giving ? `Key ${giving} of ${missing.length}${wallet.kind === 'test' ? '' : `: sign it in ${wallet.name}`}` : `Give ${missing.length} demo apps a key`}
-            </button>
+            {!real && (
+              <button className="btn" disabled={!!busy} onClick={practise}>
+                {giving ? `Key ${giving} of ${missing.length}${wallet.kind === 'test' ? '' : `: sign it in ${wallet.name}`}` : `Give ${missing.length} demo apps a key`}
+              </button>
+            )}
             {alerts}
           </div>
           {who}
@@ -308,6 +357,18 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
     label: list.length <= 3 ? nameOf(a) : undefined,
   }));
 
+  const taking = busy.startsWith('close');
+  const step = Number(busy.slice(6)) || 1;
+  const howMany = taking
+    ? !batch && now.length > 1 && `Key ${step} of ${now.length}`
+    : now.length === 1
+      ? 'One signature'
+      : !batch
+        ? `${now.length} signatures, one for each`
+        : chosen.length > MOST_AT_ONCE
+          ? `One signature, ${MOST_AT_ONCE} at a time`
+          : 'One signature';
+
   return (
     <main className="check mine">
       <Ring className="check-ring" keys={ring} ground="var(--pink)" />
@@ -316,8 +377,12 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
         <br />
         out.
       </h1>
-      {notice && <Say notice={notice} />}
-      <p className="lead">{chosen.length ? 'The red ones go when you press the button. Untick a key to keep it.' : 'Black keys stay where they are. Tick a key below to take it back.'}</p>
+      {notice && <Say notice={notice} explorer={place.explorer} />}
+      <p className="lead">
+        {chosen.length
+          ? 'The red ones go when you press the button. Untick a key to keep it.'
+          : `Black keys stay where they are. Tick a key below to take it back.${real ? ' An app you still use stops working without its key.' : ''}`}
+      </p>
       {who}
       <Doubts report={report} again={search} />
       <ul className="keys">
@@ -332,7 +397,7 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
                 </svg>
               </label>
               <div>
-                <KeyWords a={a} explorer={TESTNET.explorer} />
+                <KeyWords a={a} explorer={place.explorer} />
                 {lowering === id && (
                   <Lower
                     a={a}
@@ -349,7 +414,7 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
                   />
                 )}
               </div>
-              {lowering !== id && a.untilLedger > 0 && (
+              {batch && lowering !== id && a.untilLedger > 0 && (
                 <button className="btn plain" disabled={!!busy} onClick={() => setLowering(id)}>
                   Lower the limit
                 </button>
@@ -360,19 +425,19 @@ function Keys({ wallet, leave }: { wallet: Wallet; leave: () => void }) {
       </ul>
       <div className="next">{alerts}</div>
       <button className="take" disabled={!!busy || now.length === 0} onClick={takeBack}>
-        <span>{busy === 'close' ? signing : now.length === 0 ? 'Tick a key to take it back' : `Take back ${now.length === 1 ? 'one key' : `${now.length} keys`}`}</span>
-        {now.length > 0 && busy !== 'close' && <small>{chosen.length > MOST_AT_ONCE ? `One signature, ${MOST_AT_ONCE} at a time` : 'One signature'}</small>}
+        <span>{taking ? signing : now.length === 0 ? 'Tick a key to take it back' : `Take back ${now.length === 1 ? 'one key' : `${now.length} keys`}`}</span>
+        {now.length > 0 && <small>{howMany}</small>}
       </button>
     </main>
   );
 }
 
-function Say({ notice }: { notice: Notice }) {
+function Say({ notice, explorer }: { notice: Notice; explorer: string }) {
   return (
     <p className={notice.bad ? 'say' : 'lead'} role={notice.bad ? 'alert' : 'status'}>
       {notice.text}{' '}
       {notice.hash && (
-        <a href={`${TESTNET.explorer}/tx/${notice.hash}`} target="_blank" rel="noreferrer">
+        <a href={`${explorer}/tx/${notice.hash}`} target="_blank" rel="noreferrer">
           See the transaction
         </a>
       )}

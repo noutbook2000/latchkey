@@ -1,9 +1,9 @@
-// What a wallet can do with its keys on testnet: take some back, or lower one. Every request goes
-// through the guard before the wallet sees it.
+// What a wallet can do with its keys: take them back, and on testnet also lower one. Every request
+// goes through the guard before the wallet sees it, and once more when the wallet hands it back.
 import { Keypair, xdr } from '@stellar/stellar-sdk';
-import { TESTNET, testnet } from './config';
-import { assertOnlyApproves, assertOnlyCloses, assertOnlyLowers, UnsafeRequest, type Permit } from './guard';
-import { ContractError, invoke, prepare, sv, type Signer } from './soroban';
+import { ON_MAINNET, ON_TESTNET, TESTNET, testnet, type Place } from './config';
+import { assertOnlyApproves, assertOnlyCloses, assertOnlyLowers, assertSigned, UnsafeRequest, type Permit } from './guard';
+import { CantPay, ContractError, invoke, prepare, sv, type Signer } from './soroban';
 
 /** Most keys one signature can take back (the contract's own limit). */
 export const MOST_AT_ONCE = 20;
@@ -12,9 +12,11 @@ const DAY_LEDGERS = 17_280;
 const permitVal = (p: Permit) => sv.struct({ token: sv.addr(p.token), spender: sv.addr(p.spender) });
 const guarded = (signer: Signer, check: (txXdr: string, passphrase: string) => void): Signer => ({
   address: signer.address,
-  sign: (txXdr, passphrase) => {
+  sign: async (txXdr, passphrase) => {
     check(txXdr, passphrase);
-    return signer.sign(txXdr, passphrase);
+    const signed = await signer.sign(txXdr, passphrase);
+    assertSigned(txXdr, signed, passphrase, signer.address);
+    return signed;
   },
 });
 
@@ -30,15 +32,16 @@ const closing = (owner: string, permits: Permit[]) => [sv.addr(owner), sv.vec(pe
 const saidNo = (e: unknown) => e instanceof ContractError || e instanceof UnsafeRequest;
 
 /** Takes these keys back with one signature. `left` are the ones a token refused to close. */
-export async function closeKeys(signer: Signer, permits: Permit[]) {
-  const safe = guarded(signer, (x, p) => assertOnlyCloses(x, p, TESTNET.latchkey, signer.address, permits));
+export async function closeKeys(signer: Signer, permits: Permit[], place: Place = ON_TESTNET) {
+  const latchkey = place.latchkey!;
+  const safe = guarded(signer, (x, p) => assertOnlyCloses(x, p, latchkey, signer.address, permits));
   try {
-    const { hash, result } = await invoke(testnet, safe, TESTNET.latchkey, 'close', closing(signer.address, permits));
+    const { hash, result } = await invoke(place.chain, safe, latchkey, 'close', closing(signer.address, permits));
     const outcomes = (result as (number | bigint)[]).map(Number);
     return { hash, left: permits.filter((_, i) => outcomes[i] !== 0 && outcomes[i] !== 1) };
   } catch (e) {
     if (!saidNo(e) || permits.length === 1) throw e;
-    const bad = await spoilers(signer.address, permits);
+    const bad = await spoilers(signer.address, permits, place);
     throw bad.length && bad.length < permits.length ? new SpoiledBy(bad) : e;
   }
 }
@@ -47,13 +50,14 @@ export async function closeKeys(signer: Signer, permits: Permit[]) {
  * One rogue token is enough to spoil the request for the whole list: it can ask for more than its
  * approval, or never finish. Tries every key on its own, with nothing to sign, to find which.
  */
-async function spoilers(owner: string, permits: Permit[]) {
+async function spoilers(owner: string, permits: Permit[], place: Place) {
+  const latchkey = place.latchkey!;
   const bad: Permit[] = [];
   for (let i = 0; i < permits.length; i += 4) {
     await Promise.all(
       permits.slice(i, i + 4).map(async (p) => {
         try {
-          assertOnlyCloses(await prepare(testnet, owner, TESTNET.latchkey, 'close', closing(owner, [p])), TESTNET.passphrase, TESTNET.latchkey, owner, [p]);
+          assertOnlyCloses(await prepare(place.chain, owner, latchkey, 'close', closing(owner, [p])), place.passphrase, latchkey, owner, [p]);
         } catch (e) {
           if (!saidNo(e)) throw e;
           bad.push(p);
@@ -62,6 +66,25 @@ async function spoilers(owner: string, permits: Permit[]) {
     );
   }
   return bad;
+}
+
+const closingOne = (owner: string, p: Permit) => [sv.addr(owner), sv.addr(p.spender), sv.i128(0n), sv.u32(0)];
+
+/** The request that takes one key back on the token itself, checked but not signed. */
+export async function prepareClose(owner: string, permit: Permit, place: Place = ON_MAINNET) {
+  const request = await prepare(place.chain, owner, permit.token, 'approve', closingOne(owner, permit));
+  assertOnlyApproves(request, place.passphrase, owner, permit, 0n, 0);
+  return request;
+}
+
+/**
+ * Takes one key back with no contract of ours in between: `approve` of zero on the token itself. One
+ * signature, one key. This is how it works on mainnet.
+ */
+export async function closeKey(signer: Signer, permit: Permit, place: Place = ON_MAINNET) {
+  const safe = guarded(signer, (x, p) => assertOnlyApproves(x, p, signer.address, permit, 0n, 0));
+  const { hash } = await invoke(place.chain, safe, permit.token, 'approve', closingOne(signer.address, permit));
+  return { hash };
 }
 
 /** Lowers one approval to `keep`. It still ends when it did before. */
@@ -80,7 +103,7 @@ export async function giveKey(signer: Signer, spender: string, amount: bigint) {
   return invoke(testnet, safe, TESTNET.token, 'approve', [sv.addr(signer.address), sv.addr(spender), sv.i128(amount), sv.u32(until)]);
 }
 
-/** Whether this address has ever held testnet XLM. Without it, it can't send anything. */
+/** Whether this address is on testnet. Without that it can't send anything. */
 export async function isFunded(address: string) {
   const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrAccountId() }));
   const r = await testnet.call<{ entries?: unknown[] }>('getLedgerEntries', { keys: [key.toXDR('base64')] });
@@ -105,6 +128,11 @@ export function toUnits(text: string, decimals: number): bigint | null {
 export function explain(e: unknown): string {
   const m = e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e);
   if (e instanceof UnsafeRequest) return m;
+  if (e instanceof CantPay) {
+    return e.why === 'missing'
+      ? 'This wallet is not on the ledger, so it can’t send a transaction. Send it a little XLM first.'
+      : 'This wallet has too little XLM for the network fee. A key costs under 0.01 XLM to take back: add a little and try again.';
+  }
   if (e instanceof ContractError) {
     if (e.code === 3) return 'This app has less than that left already. Search again to see the current limit.';
     return 'The network ran this request and refused it. Nothing changed.';

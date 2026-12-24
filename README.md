@@ -70,6 +70,13 @@ means ten transactions and ten signatures. The Latchkey contract closes up to 20
 
 The contract holds no coins, stores nothing, and has no admin and no upgrade function.
 
+It is on testnet only. **On mainnet** the site asks the coin itself: `approve(you, app, 0, 0)`. That needs
+no contract of ours, and takes one signature per key. On December 24, 2026 we built that request for 340
+approvals that were open on mainnet. 290 of them belong to wallets that have since been closed. For the
+other 50 the network accepted the request, all 50, and it passed our check. Nothing was signed or sent.
+41 of those 50 wallets have no spare XLM, so their owners would have to add some for the fee first
+(`npm run test:mainnet` counts it again).
+
 **Hearing about the next one.** Pick a wallet, and your phone gets a message when an app gets a key to
 it, usually within a minute, on mainnet or testnet. It comes through [ntfy](https://ntfy.sh), a free app
 with no sign-up. A small [watcher](web/watcher) runs on GitHub Actions: it reads new approvals, signs
@@ -79,22 +86,23 @@ your address would let anyone send you a fake "take your key back here".
 
 **Before you sign.** Closing an approval calls the token, and a token can be hostile: it can slip a
 transfer of your other coins into the same signature. The site reads the whole request first and stops
-unless it holds exactly the approvals you picked, set to zero, and nothing else. The attack, the check
-and what is left over are in the **[threat model](docs/threat-model.md)**.
+unless it holds exactly the approvals you picked, set to zero, and nothing else. When the wallet hands
+the request back, the site checks that it is the same one, signed for the right network. The attack, the
+checks and what is left over are in the **[threat model](docs/threat-model.md)**.
 
 ## The site
 
 | Page | Network | What you do there |
 | --- | --- | --- |
 | **[Check a wallet](https://latchkey-plum.vercel.app/#/check)** | mainnet, read-only | Paste any address and see who has a key to it. Nothing to connect, nothing to sign. No address at hand? [Here is one](https://latchkey-plum.vercel.app/#/check/CAHCUKBPTW5DR5RNXOHCTJD5U76A6EEZXYZAQFRQEEQRXQ3CRUZ6Z3MO): a protocol's contract with two keys out. |
-| **[Your keys](https://latchkey-plum.vercel.app/#/mine)** | testnet | Connect a wallet, pick keys, take them back with one signature, or lower a limit. |
+| **[Your keys](https://latchkey-plum.vercel.app/#/mine/mainnet)** | mainnet | Connect your real wallet, pick keys, take them back, one signature each. Nothing is picked for you. |
+| **[Practice](https://latchkey-plum.vercel.app/#/mine)** | testnet | The same with play money: up to 20 keys with one signature, or a lower limit for a key you keep. |
 | **[Alerts](https://latchkey-plum.vercel.app/#/watch)** | both, read-only | Get a message on your phone when a new key to a wallet appears. No email, no phone number, nothing to sign. |
 | **[Demo](https://latchkey-plum.vercel.app/#/demo)** | testnet | Approve three apps, watch a stranger use one, close all three, watch it fail. |
 
-*Your keys* works with a test wallet made in the browser (nothing to install) and with Varial
-(formerly Freighter), xBull, Albedo, Hana and Rabet. It has been run on testnet with the test wallet and
-with Varial: three apps got a key, and one signature took all three back. The other four wallets have not
-been tried yet.
+*Your keys* works with Varial (formerly Freighter), xBull, Albedo, Hana, Rabet and LOBSTR, *Practice* with
+all of them except LOBSTR (it signs for mainnet only) and with a test wallet made in the browser. So far it
+has been run from start to finish with the test wallet only.
 
 There is no server of ours, no account and no analytics. The site talks to public Stellar servers
 directly, and to ntfy.sh on the alerts page.
@@ -128,11 +136,13 @@ Its checks, also in `web/`:
 npm test
 npm run test:demo
 npm run test:keys
+npm run test:mainnet
 ```
 
-`npm test` runs 54 tests on what stands around the signature and on the alerts. They, the contract
-tests and both builds run on every push ([`ci.yml`](.github/workflows/ci.yml)). The other two walk the demo and the
-*Your keys* page live on testnet, about 40 seconds each, with fresh wallets from the faucet.
+`npm test` runs 68 tests on what stands around the signature and on the alerts. They, the contract
+tests and both builds run on every push ([`ci.yml`](.github/workflows/ci.yml)). The next two walk the demo and the
+*Practice* page live on testnet, about 40 seconds each, with fresh wallets from the faucet. The last one
+reads mainnet and signs nothing.
 
 Alerts need a list and a key of your own. The first command makes both, on testnet, and puts the key in
 `.keys/`, which git ignores. The second sends a real message through ntfy and waits for it. The third
@@ -167,7 +177,9 @@ scripts/e2e-testnet.sh <owner> <stranger>
 
 ## What it can't do yet
 
-- **Mainnet is read-only.** Closing and lowering work on testnet. The contract has had no audit.
+- **On mainnet every key takes its own signature,** and limits can't be lowered there. The contract that does
+  both is on testnet only. It has had no audit.
+- **A wallet needs a little XLM** for the network fee, under 0.01 XLM per key.
 - **One kind of key can escape the search:** older than 7 days, sent by an app on your behalf, to an
   app nobody else approved this week.
 - **It can't bring coins back.** Closing stops the next withdrawal, not the last one.

@@ -1,14 +1,14 @@
-// Ways to sign on testnet: a wallet the visitor already has (Varial through its own API; xBull,
-// Albedo, Hana and Rabet through Stellar Wallets Kit modules), or a throwaway test wallet kept in
-// this browser (nothing to install, funded by Friendbot, signs without prompts).
+// Ways to sign: a wallet the visitor already has (Varial through its own API; xBull, Albedo, Hana,
+// Rabet and LOBSTR through Stellar Wallets Kit modules), or, on testnet only, a throwaway test wallet
+// kept in this browser (nothing to install, funded by Friendbot, signs without prompts).
 import { Keypair, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { getAddress, getNetworkDetails, isAllowed, isConnected, requestAccess, signTransaction } from '@stellar/freighter-api';
 import type { ModuleInterface } from '@creit.tech/stellar-wallets-kit/types';
 import type { Signer } from './soroban';
-import { TESTNET } from './config';
+import { ON_TESTNET, type Place } from './config';
 import { fund } from './latchkey';
 
-export type WalletId = 'varial' | 'xbull' | 'albedo' | 'hana' | 'rabet';
+export type WalletId = 'varial' | 'xbull' | 'albedo' | 'hana' | 'rabet' | 'lobstr';
 export type Wallet = Signer & { kind: 'test' | WalletId; name: string };
 export type WalletOption = {
   id: WalletId;
@@ -16,29 +16,29 @@ export type WalletOption = {
   url: string;
   /** Works in its own window, so there is nothing to install. */
   web: boolean;
+  /** Can't be told which network to sign for: it always signs for mainnet. */
+  mainnetOnly?: boolean;
 };
 
-/**
- * Wallets that can sign on Stellar testnet. LOBSTR is left out: it can't be told which network to
- * sign for, so it would sign a testnet transaction for mainnet.
- */
 export const WALLETS: WalletOption[] = [
   { id: 'varial', name: 'Varial', url: 'https://varialwallet.com', web: false }, // called Freighter until 2026
   { id: 'xbull', name: 'xBull', url: 'https://xbull.app', web: true },
   { id: 'albedo', name: 'Albedo', url: 'https://albedo.link', web: true },
   { id: 'hana', name: 'Hana', url: 'https://hanawallet.io', web: false },
   { id: 'rabet', name: 'Rabet', url: 'https://rabet.io', web: false },
+  { id: 'lobstr', name: 'LOBSTR', url: 'https://lobstr.co', web: false, mainnetOnly: true },
 ];
+export const walletsOn = (place: Place) => WALLETS.filter((w) => !w.mainnetOnly || place.id === 'mainnet');
 
 const KEY = 'latchkey.testnet.wallet.v1';
-const CHOICE = 'latchkey.wallet.choice.v1';
-const ADDRESS = 'latchkey.wallet.address.v1';
+// Kept apart by network: a wallet connected for practice must not turn up next to real coins.
+const slot = (what: string, place: Place) => `latchkey.wallet.${what}.v1${place.id === 'mainnet' ? '.mainnet' : ''}`;
 
 /** Which wallet the site uses next time; a kit wallet's address is kept too (they share it only when asked). */
-function remember(choice: 'test' | WalletId, address?: string) {
-  localStorage.setItem(CHOICE, choice);
-  if (address) localStorage.setItem(ADDRESS, address);
-  else localStorage.removeItem(ADDRESS);
+function remember(place: Place, choice: 'test' | WalletId, address?: string) {
+  localStorage.setItem(slot('choice', place), choice);
+  if (address) localStorage.setItem(slot('address', place), address);
+  else localStorage.removeItem(slot('address', place));
 }
 
 const WAIT_MS = 2500;
@@ -83,7 +83,7 @@ async function createTestWallet(): Promise<Wallet> {
 /** Uses the test wallet of this browser, or makes one. */
 export async function pickTestWallet(): Promise<Wallet> {
   const w = savedTestWallet() ?? (await createTestWallet());
-  remember('test');
+  remember(ON_TESTNET, 'test');
   return w;
 }
 
@@ -102,30 +102,30 @@ function varialWallet(address: string): Wallet {
   };
 }
 
-async function onTestnet() {
+async function varialIsOn(place: Place) {
   const net = await soon(getNetworkDetails(), null);
-  if (!net || net.networkPassphrase !== TESTNET.passphrase) {
-    throw new Error('Varial is on another network. Switch it to Testnet, then connect again.');
+  if (!net || net.networkPassphrase !== place.passphrase) {
+    throw new Error(`Varial is on another network. Switch it to ${place.id === 'mainnet' ? 'Mainnet' : 'Testnet'}, then connect again.`);
   }
 }
 
-async function connectVarial(): Promise<Wallet> {
+async function connectVarial(place: Place): Promise<Wallet> {
   const c = await soon(isConnected(), { isConnected: false });
   if (!c.isConnected) throw new WalletMissing(option('varial'));
   const acc = await requestAccess();
   if (acc.error || !acc.address) throw new Error(acc.error ? String(acc.error.message ?? acc.error) : 'Varial did not share an address.');
-  await onTestnet();
+  await varialIsOn(place);
   return varialWallet(acc.address);
 }
 
 /** Varial can tell, without a prompt, whether this site may still read the address. */
-async function resumeVarial(): Promise<Wallet | null> {
+async function resumeVarial(place: Place): Promise<Wallet | null> {
   try {
     if (!(await soon(isConnected(), { isConnected: false })).isConnected) return null;
     if (!(await soon(isAllowed(), { isAllowed: false })).isAllowed) return null;
     const a = await soon(getAddress(), { address: '' });
     if (!a.address) return null;
-    await onTestnet();
+    await varialIsOn(place);
     return varialWallet(a.address);
   } catch {
     return null;
@@ -142,6 +142,7 @@ const MODULES: Record<KitId, () => Promise<ModuleInterface>> = {
   albedo: () => import('@creit.tech/stellar-wallets-kit/modules/albedo').then((m) => new m.AlbedoModule()),
   hana: () => import('@creit.tech/stellar-wallets-kit/modules/hana').then((m) => new m.HanaModule()),
   rabet: () => import('@creit.tech/stellar-wallets-kit/modules/rabet').then((m) => new m.RabetModule()),
+  lobstr: () => import('@creit.tech/stellar-wallets-kit/modules/lobstr').then((m) => new m.LobstrModule()),
 };
 const loaded = new Map<KitId, Promise<ModuleInterface>>();
 
@@ -245,31 +246,31 @@ export async function installed(id: WalletId): Promise<boolean> {
 }
 
 /** Asks the wallet for its address (it shows its own prompt) and remembers the choice. */
-export async function connectWallet(id: WalletId): Promise<Wallet> {
+export async function connectWallet(id: WalletId, place = ON_TESTNET): Promise<Wallet> {
   const o = option(id);
-  const w = isKit(o) ? await connectKit(o) : await connectVarial();
-  remember(id, isKit(o) ? w.address : undefined);
+  const w = isKit(o) ? await connectKit(o) : await connectVarial(place);
+  remember(place, id, isKit(o) ? w.address : undefined);
   return w;
 }
 
 /** Reconnects without a prompt to the wallet this site used last, if it is still there. */
-export async function resumeWallet(): Promise<Wallet | null> {
-  const choice = localStorage.getItem(CHOICE);
-  if (choice === 'test') return savedTestWallet();
-  const o = WALLETS.find((w) => w.id === choice);
+export async function resumeWallet(place = ON_TESTNET): Promise<Wallet | null> {
+  const choice = localStorage.getItem(slot('choice', place));
+  if (choice === 'test') return place.id === 'testnet' ? savedTestWallet() : null;
+  const o = walletsOn(place).find((w) => w.id === choice);
   if (!o) return null;
-  if (!isKit(o)) return resumeVarial();
+  if (!isKit(o)) return resumeVarial(place);
   // the kit wallets only share an address when asked, so the page keeps the one they gave
-  const address = localStorage.getItem(ADDRESS) ?? '';
+  const address = localStorage.getItem(slot('address', place)) ?? '';
   if (!StrKey.isValidEd25519PublicKey(address)) return null;
   if (!(await installed(o.id))) return null;
   return kitWallet(o, address);
 }
 
 /** Forgets which wallet this site uses. The test wallet stays in this browser for next time. */
-export function disconnect() {
-  localStorage.removeItem(CHOICE);
-  localStorage.removeItem(ADDRESS);
+export function disconnect(place = ON_TESTNET) {
+  localStorage.removeItem(slot('choice', place));
+  localStorage.removeItem(slot('address', place));
 }
 
 export class WalletMissing extends Error {

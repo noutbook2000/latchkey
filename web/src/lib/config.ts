@@ -1,3 +1,4 @@
+import onMainnet from '../../../deployments/mainnet.json';
 import deployment from '../../../deployments/testnet.json';
 import network from '../data/network.json';
 import { Chain } from './soroban';
@@ -12,7 +13,7 @@ export const TESTNET = {
   explorer: 'https://stellar.expert/explorer/testnet',
 };
 
-/** Mainnet is only ever read. */
+/** Real coins. The only thing the site ever asks a wallet to sign here is an approval of zero. */
 export const MAINNET = {
   passphrase: 'Public Global Stellar Network ; September 2015',
   /** Public RPCs that allow browser requests; tried in order. */
@@ -75,7 +76,10 @@ export const LEDGER_SECONDS = 5;
 export type Pair = { token: string; spender: string };
 /** A network to look for approvals in, with the apps already known there. */
 export type Place = {
+  id: 'mainnet' | 'testnet';
   chain: Chain;
+  /** The Latchkey contract, where there is one. Without it every key takes a signature of its own. */
+  latchkey?: string;
   passphrase: string;
   horizon: string;
   explorer: string;
@@ -84,12 +88,15 @@ export type Place = {
 };
 export const ON_MAINNET: Place = {
   ...MAINNET,
+  id: 'mainnet',
+  latchkey: (onMainnet.latchkey as string | null) ?? undefined,
   chain: mainnet,
   known: NETWORK.apps.flatMap((a) => a.tokens.map((token) => ({ token, spender: a.spender }))),
   names: new Map(NETWORK.apps.map((a) => [a.spender, a.name ?? LOOKS_LIKE[a.spender]?.name])),
 };
 export const ON_TESTNET: Place = {
   ...TESTNET,
+  id: 'testnet',
   chain: testnet,
   known: TESTNET.apps.map((a) => ({ token: TESTNET.token, spender: a.id })),
   names: new Map(TESTNET.apps.map((a) => [a.id, a.name])),

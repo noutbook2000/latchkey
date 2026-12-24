@@ -4,7 +4,7 @@
 // `approve`, and the wallet signs the whole tree of calls the simulation found. A rogue token can
 // make that tree longer: its `approve` may ask for a transfer of the owner's other coins. So before
 // the wallet sees the transaction, the tree must be exactly the list and nothing else.
-import { Address, Networks, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Address, Keypair, Networks, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
 
 export type Permit = { token: string; spender: string };
 /**
@@ -51,6 +51,26 @@ export function readRequest(txXdr: string, passphrase: string): Call[] {
   if (op.type !== 'invokeHostFunction') throw new UnsafeRequest('the transaction is not a contract call.');
   return (op.auth ?? []).map((a) => readCall(get(a, 'rootInvocation')));
 }
+
+/**
+ * What came back from the wallet has to be the request that went in, signed for this network. Some
+ * wallets sign for the network they are switched to, whatever the page asks for.
+ */
+export function assertSigned(askedXdr: string, signedXdr: string, passphrase: string, owner: string) {
+  const [asked, signed] = [askedXdr, signedXdr].map((x) => TransactionBuilder.fromXDR(x, passphrase));
+  const hash = asked.hash();
+  if (!same(hash, signed.hash())) throw new UnsafeRequest('the wallet sent back a different transaction.');
+  if (!signed.signatures.length) throw new UnsafeRequest('the wallet sent it back without a signature.');
+  const key = Keypair.fromPublicKey(owner);
+  const own = signed.signatures.filter((s) => same(bytes(get(s, 'hint')), key.signatureHint()));
+  // A wallet with several signers may sign with another key: then the network is the one to judge.
+  if (own.length && !own.some((s) => key.verify(hash, bytes(get(s, 'signature'))))) {
+    throw new UnsafeRequest('the wallet signed for another network. Switch the network in the wallet and try again.');
+  }
+}
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** The SDK hands some byte strings over as they are and some inside an object. */
+const bytes = (v: unknown): Uint8Array => (v instanceof Uint8Array ? v : bytes(get(v, 'value')));
 
 /** The one call the owner would sign for. Throws when there is anything else. */
 function onlyRoot(txXdr: string, passphrase: string, contract: string, owner: string, fn: string): Call {

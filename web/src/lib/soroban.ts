@@ -115,15 +115,15 @@ export class Chain {
    * Tries every server, up to three times round with a wait in between. A contract that says no is an
    * answer, so that one is not asked again.
    */
-  private async somewhere<T>(ask: (server: rpc.Server) => Promise<T>): Promise<T> {
+  async somewhere<T>(ask: (server: rpc.Server) => Promise<T>, order = () => this.inTurn()): Promise<T> {
     let last: unknown;
     for (let round = 0; round < 3; round++) {
       if (round) await new Promise((r) => setTimeout(r, 600 * round));
-      for (const server of this.inTurn()) {
+      for (const server of order()) {
         try {
           return await ask(server);
         } catch (e) {
-          if (e instanceof ContractError) throw e;
+          if (e instanceof ContractError || e instanceof CantPay) throw e;
           last = e;
           this.restUntil.set(server, Date.now() + 20_000);
         }
@@ -142,6 +142,13 @@ export class ContractError extends Error {
   }
 }
 
+/** The wallet itself can't send a transaction: it is not on the ledger, or has no XLM to spare for the fee. */
+export class CantPay extends Error {
+  constructor(readonly why: 'missing' | 'poor') {
+    super(why === 'missing' ? 'This wallet is not on the ledger.' : 'This wallet has too little XLM.');
+  }
+}
+
 // ───────────── writes ─────────────
 
 export type Signer = {
@@ -151,21 +158,34 @@ export type Signer = {
 
 export type Sent = { hash: string; result: unknown };
 
+/** The number of the last transaction this page got through, by wallet. A server that lags behind would give an older one. */
+const lastSent = new Map<string, bigint>();
+const numberKey = (chain: Chain, address: string) => `${chain.passphrase} ${address}`;
+
 /** Builds a call and lets the network run it once for nothing: the request a wallet would be asked to sign. */
-export async function prepare(chain: Chain, from: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<string> {
-  const server = chain.server;
-  const account = await server.getAccount(from);
-  const raw = new TransactionBuilder(account, { fee: '10000', networkPassphrase: chain.passphrase })
-    .addOperation(new Contract(contractId).call(method, ...args))
-    .setTimeout(120)
-    .build();
-  try {
-    return (await server.prepareTransaction(raw)).toXDR();
-  } catch (e) {
-    const said = String((e as Error)?.message ?? e);
-    // The network running the call and getting a no is an answer. Not reaching the network isn't.
-    throw /HostError/.test(said) ? new ContractError(said) : e;
-  }
+export function prepare(chain: Chain, from: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<string> {
+  return chain.somewhere(
+    async (server) => {
+      const onLedger = await server.getAccount(from).catch((e) => {
+        throw /not found/i.test(String((e as Error)?.message)) ? new CantPay('missing') : e;
+      });
+      const found = BigInt(onLedger.sequenceNumber());
+      const sent = lastSent.get(numberKey(chain, from)) ?? 0n;
+      const account = new Account(from, String(found > sent ? found : sent));
+      const raw = new TransactionBuilder(account, { fee: '10000', networkPassphrase: chain.passphrase })
+        .addOperation(new Contract(contractId).call(method, ...args))
+        .setTimeout(120)
+        .build();
+      try {
+        return (await server.prepareTransaction(raw)).toXDR();
+      } catch (e) {
+        const said = String((e as Error)?.message ?? e);
+        // The network running the call and getting a no is an answer. Not reaching the network isn't.
+        throw /HostError/.test(said) ? new ContractError(said) : e;
+      }
+    },
+    () => chain.servers, // always the same one first: they are not all at the same ledger
+  );
 }
 
 export async function invoke(
@@ -178,11 +198,24 @@ export async function invoke(
   return submit(chain, await signer.sign(await prepare(chain, signer.address, contractId, method, args), chain.passphrase));
 }
 
+/** The name of the network's refusal, like txInsufficientBalance. */
+function why(refusal: unknown): string {
+  try {
+    return JSON.stringify(refusal, (_, v) => (typeof v === 'bigint' ? String(v) : v)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 /** Sends a signed transaction and waits until it is on the ledger. */
 export async function submit(chain: Chain, signedXdr: string): Promise<Sent> {
-  const server = chain.server;
   const signed = TransactionBuilder.fromXDR(signedXdr, chain.passphrase);
-  const sent = await server.sendTransaction(signed);
+  // Sending the same transaction to a second server is safe: the ledger takes it once.
+  const { server, sent } = await chain.somewhere(
+    async (server) => ({ server, sent: await server.sendTransaction(signed) }),
+    () => chain.servers,
+  );
+  if (sent.status === 'ERROR' && /insufficient_?balance/i.test(why(sent.errorResult))) throw new CantPay('poor');
   if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') {
     throw new Error(`The network refused the transaction (${sent.status}). Try again in a few seconds.`);
   }
@@ -193,6 +226,7 @@ export async function submit(chain: Chain, signedXdr: string): Promise<Sent> {
   if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     throw new Error(`Transaction ${sent.hash.slice(0, 8)}… failed on chain (${done.status}).`);
   }
+  if ('source' in signed) lastSent.set(numberKey(chain, signed.source), BigInt(signed.sequence));
   const ret = 'returnValue' in done && done.returnValue ? scValToNative(done.returnValue) : undefined;
   return { hash: sent.hash, result: ret };
 }

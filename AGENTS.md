@@ -10,9 +10,10 @@ README explains the product; this file says how the code fits together and how t
 | contract tests (20) | repo root | `cargo test` |
 | contract wasm | repo root | `stellar contract build` (Stellar CLI 30; plain `cargo build` for wasm is refused by soroban-sdk 30) |
 | site, dev | `web/` | `npm ci && npm run dev` (Node 22.12+) |
-| site tests (54) | `web/` | `npm test` |
+| site tests (68) | `web/` | `npm test` |
 | site, type check and build | `web/` | `npm run build` (`tsc -b && vite build`) |
 | the demo and *Your keys*, live on testnet | `web/` | `npm run test:demo`, `npm run test:keys` (about 40 s each) |
+| closing real mainnet approvals, simulated only | `web/` | `npm run test:mainnet` (read-only, about 40 s) |
 | the alerts, live through ntfy | `web/` | `npm run watch:new` once, then `npm run test:watch` |
 | end-to-end on testnet | repo root | `scripts/e2e-testnet.sh <owner> <stranger>` (two Stellar CLI identities) |
 | count mainnet approvals again | repo root | `node scripts/scan-network.mjs` (read-only; rewrites `web/src/data/network.json`) |
@@ -28,17 +29,18 @@ contracts/latchkey/src/test.rs   its tests, rogue and broken tokens included
 contracts/latchkey/tests/mainnet_copy.rs  closes real approvals on a local copy of mainnet (skipped by default)
 contracts/demo-app               a stand-in for an app you once approved, testnet only
 deployments/testnet.json         testnet addresses and wasm hashes; the site imports it
+deployments/mainnet.json         the mainnet contract, null while there is none: then every key takes its own signature
 deployments/watchlist.json       the public half of the watch list (sealed entries only)
 scripts/                         deploy-testnet.sh, e2e-testnet.sh, scan-network.mjs, mainnet-copy.mjs
 web/src/lib/approvals.ts         finds who can still take coins from a wallet: three searches, then a read of each pair
 web/src/lib/guard.ts             the check between a token and the signature: what may be signed, and nothing else
-web/src/lib/latchkey.ts          close, lower and the testnet practice keys
-web/src/lib/wallet.ts            Varial, xBull, Albedo, Hana, Rabet and the browser test wallet, behind one signer
+web/src/lib/latchkey.ts          close one (mainnet), close many, lower, and the testnet practice keys
+web/src/lib/wallet.ts            Varial, xBull, Albedo, Hana, Rabet, LOBSTR and the browser test wallet, behind one signer
 web/src/lib/soroban.ts           simulate, sign, send, poll; takes turns between public RPCs
 web/src/lib/watchlist.ts         signing up for alerts: a random topic, sealed for the watcher
 web/src/lib/config.ts            networks, known apps, dollars, and what an app without a name looks like
 web/src/data/network.json        the last count of mainnet approvals
-web/src/screens/                 Home, Check (mainnet, #/check), Demo (#/demo), Mine (your keys, #/mine), Watch (#/watch)
+web/src/screens/                 Home, Check (mainnet, #/check), Demo (#/demo), Mine (your keys, #/mine/mainnet; practice, #/mine), Watch (#/watch)
 web/watcher/                     reads both networks and sends the alerts; .github/workflows/watcher.yml runs it
 web/test/                        the tests; live-*.ts talk to testnet
 docs/threat-model.md             threats, what stops each, what is left over
@@ -46,8 +48,10 @@ docs/threat-model.md             threats, what stops each, what is left over
 
 ## Rules that are easy to break
 
-- **Mainnet is only read.** Closing and lowering work on testnet. Nothing here sends a mainnet
-  transaction.
+- **On mainnet the site signs one thing only:** `approve(owner, app, 0, 0)`. No key is ticked for the visitor
+  there, and tests never send a mainnet transaction.
+- **Check what the wallet hands back.** `assertSigned` in `guard.ts` compares it with the request: same
+  transaction, signed for this network. LOBSTR always signs for mainnet, so it is offered only there.
 - **Check the request before the wallet sees it.** A token is somebody else's code, and its `approve`
   can ask for a transfer of the owner's other coins in the same signature. Every transaction to be
   signed goes through `guard.ts`, which accepts exactly the listed approvals and nothing else. A new

@@ -4,7 +4,7 @@ import { Bell } from '../components/Bell';
 import { KeyArt } from '../components/Key';
 import { Ring, type RingKey } from '../components/Ring';
 import { Wall } from '../components/Wall';
-import { INSIDE, LOOKS_LIKE, NETWORK } from '../lib/config';
+import { INSIDE, LOOKS_LIKE, NETWORK, ON_MAINNET } from '../lib/config';
 import { day, whole } from '../lib/format';
 
 /** Real apps that hold approvals on mainnet right now, cut into keys. */
@@ -231,12 +231,12 @@ function Close() {
         No keys left.
       </h2>
       <div className="close-foot">
-        <p>Latchkey closes up to 20 approvals at once. Try it on testnet, with a throwaway wallet or your own.</p>
+        <p>{ON_MAINNET.latchkey ? 'Latchkey closes up to 20 approvals at once.' : 'On testnet one signature closes up to 20 approvals. On mainnet each one takes its own.'}</p>
         <div className="close-act">
           <a className="btn" href="#/demo">
             Try the demo
           </a>
-          <a className="btn plain" href="#/mine">
+          <a className="btn plain" href="#/mine/mainnet">
             Use your wallet
           </a>
         </div>

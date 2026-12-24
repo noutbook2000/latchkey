@@ -43,7 +43,7 @@ export function App() {
           Demo
         </a>
       </nav>
-      {page === 'demo' ? <Demo /> : page === 'mine' ? <Mine /> : page === 'check' ? <Check address={arg} /> : page === 'watch' ? <Watch address={arg} /> : <Home />}
+      {page === 'demo' ? <Demo /> : page === 'mine' ? <Mine real={arg === 'mainnet'} /> : page === 'check' ? <Check address={arg} /> : page === 'watch' ? <Watch address={arg} /> : <Home />}
     </>
   );
 }

@@ -114,10 +114,15 @@ function Result({ report, again }: { report: Report; again: () => void }) {
       )}
       <div className="next">
         <p>
-          {list.length > 0 && 'An open approval is not proof of anything bad. Latchkey can close approvals on testnet; on mainnet it only looks for now. '}
+          {list.length > 0 && 'An open approval is not proof of anything bad: apps need one to work. '}
           One kind of key can escape us: older than 7 days, sent by an app for you, to an app nobody else used this week.
         </p>
-        <a className="btn" href={`#/watch/${report.address}`}>
+        {list.length > 0 && report.address[0] === 'G' && (
+          <a className="btn" href="#/mine/mainnet">
+            It’s my wallet: take keys back
+          </a>
+        )}
+        <a className={`btn ${list.length > 0 && report.address[0] === 'G' ? 'plain' : ''}`} href={`#/watch/${report.address}`}>
           Tell me about new keys
         </a>
         <a className="btn plain" href="#/demo">

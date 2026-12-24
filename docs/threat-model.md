@@ -3,7 +3,7 @@
 What could go wrong when you use Latchkey, what stops it, what is left over, and where it is tested.
 This covers the contract on testnet
 ([`CAA3SNOE…LJUHR`](https://stellar.expert/explorer/testnet/contract/CAA3SNOEBB5IA4ATALQR2PBTCEB6KLZTD2MMFGQXYSELDEVPHKNLJUHR))
-and the site. Nothing here has been audited.
+and the site, which works on both networks. On mainnet there is no contract of ours. Nothing here has been audited.
 
 ## What Latchkey may do
 
@@ -36,14 +36,21 @@ That is why the site reads the tree before the wallet sees it
 ([`guard.ts`](../web/src/lib/guard.ts)). It must hold one Latchkey call for this owner and, under it,
 only `approve(owner, app, 0, 0)` for pairs that were on the list, with nothing below them. Anything
 else stops the request, and the wallet is never asked. `lower` and the demo approvals have the same
-check, down to the exact amount and end date. A network fee above 1 XLM is refused too (100 on
+check, down to the exact amount and end date. On mainnet the tree is one line,
+`approve(owner, app, 0, 0)` on the coin itself, and the same rule holds: exactly that, with nothing
+below it. A network fee above 1 XLM is refused too (100 on
 testnet, where storage can get thousands of times dearer within hours and the coins are play money).
+
+What the wallet hands back is checked too: it has to be the same transaction, with a signature that fits
+this network. Some wallets sign for the network they are switched to, whatever the page asks for.
 
 ## Threats
 
 | Threat | What stops it | What is left over | Tested by |
 | --- | --- | --- | --- |
-| **A rogue token** asks for more than closing its approval | The check above. In the contract, a signature for zero approvals gives a token no way to move anything else. | A site other than this one may skip the check. Read what your wallet shows. | `a_rogue_token_cannot_reach_other_coins`, `the_signature_covers_only_approvals_of_zero`; site: 28 cases in `guard.test.ts` |
+| **A rogue token** asks for more than closing its approval | The check above. In the contract, a signature for zero approvals gives a token no way to move anything else. | A site other than this one may skip the check. Read what your wallet shows. | `a_rogue_token_cannot_reach_other_coins`, `the_signature_covers_only_approvals_of_zero`; site: 34 cases in `guard.test.ts` |
+| **The wallet hands back something else:** another transaction, no signature, or a signature for another network | The site compares it with what it asked for, and sends nothing that differs. | A signature by another signer of the same account can't be checked here: the network judges it. | 6 cases in `guard.test.ts`; `what the wallet signed for another network is never sent` |
+| **You close a key you still need** on mainnet, and a card or an app stops working | Nothing is ticked until you tick it, and the page says what happens to an app without its key. | Giving the key back is up to the app: it will ask for a new approval. | |
 | **A fake token puts itself on your list.** Anyone can deploy a token that says you approved something, under any name, "USDC" included | It can't take real coins: an approval works only inside its own token. Dollars are added up by contract address, never by name. | The row shows the name the token gave itself. Look at the contract before you trust a name. | |
 | **One bad token blocks the whole list.** It asks for too much, or never finishes: running out of budget is the one failure a contract can't catch | The site tries each approval alone, with nothing to sign, names the ones at fault and unticks them. The rest close on the next press. A lost connection is never blamed on a token. | That approval stays open. It is an approval of the bad token itself, not of your other coins. | `a_token_that_never_stops_fails_the_whole_call`; site: `names the tokens that spoil the list, and signs nothing`, `never blames a token for a lost connection` |
 | **A token fails or lies** while closing | Every approval is closed on its own and read back. If the token still reports an allowance, the answer is `Failed`, not `Closed`, and the others close. | A token that lies in both answers can't be told from an honest one. Only its own coins are at stake. | `a_broken_token_does_not_keep_the_others_open`, `a_token_that_only_pretends_to_close_is_reported` |
@@ -54,7 +61,7 @@ testnet, where storage can get thousands of times dearer within hours and the co
 | **An approval is missed** and the page looks clean | Three searches run side by side: a week of `approve` events, the wallet's own transactions, and a direct question about every app seen holding approvals. What could not be searched or read is named on the page. | One kind can escape: older than 7 days, sent by an app for you, to an app nobody else used this week. The page says so. In a very busy wallet, only the last 2,000 transactions are read, and the page says that too. | compared by hand with approvals already known from mainnet events: none that was still open was missed |
 | **A public server lies** about the ledger | On mainnet, three servers from different operators take turns, so one that is down does not matter. | Their answers are not compared. A server that hides an approval could make a wallet look clean. It can't get more signed than the page shows: the check reads the request itself. | |
 | **The site is replaced** by someone else's code | The site is static files, with no server of its own. Your wallet shows the calls it signs. | A changed site can ask for anything and skip its own check. The wallet's screen is the last line. | |
-| **The test wallet's key** leaks | It is made for testnet, holds play money, and the site signs nothing on mainnet. | The key sits in the browser's local storage, where any script on the page could read it. Don't send real coins to it. | |
+| **The test wallet's key** leaks | It is made for testnet, holds play money, and can't be picked on the mainnet page. | The key sits in the browser's local storage, where any script on the page could read it. Don't send real coins to it. | |
 | **Your address** is seen | There are no accounts and no analytics. The address you check stays after the `#` in the link, which browsers don't send to the site's host. | The public Stellar servers that answer the search see it, together with your IP address. | |
 | **A fake alert** sends you to a page that steals coins | Alerts go to a topic with a random name, 80 bits long, kept by your browser and your phone. The entry on the list is sealed for the watcher (P-256, AES-GCM), so nobody can look the name up. | Whoever learns the name can post to it. ntfy.sh sees names and messages. | `an entry shows neither the wallet nor the topic, and never looks the same twice`, `a copied, changed or made-up entry does not open` |
 | **A rogue coin speaks through an alert.** A coin picks its own name, and the name could hold a link | Only letters and digits, 12 at most, get into a message. Anything else becomes "a coin". | None known. | `a made-up coin can neither drown real alerts nor put its words into a message` |
@@ -78,7 +85,8 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
 
 1. **It can't undo.** Closing stops the next withdrawal, not the last one.
 2. **Twenty at a time.** A longer list takes more than one signature.
-3. **Mainnet is read-only for now.** Closing and lowering work on testnet.
+3. **One signature per key on mainnet.** Closing several at once, and lowering, need the contract, which is
+   on testnet only.
 4. **No audit.**
 
 ## Fixed while building
@@ -93,6 +101,8 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
   no upgrade function, so the fix is a new contract.
 - **"Nothing to take" when nobody had looked.** A balance that could not be read counted as zero, so
   a slow server made a wallet look safe. Now it counts as unread, and the page says so.
+- **"This wallet can't have given any keys", said to one that had.** A wallet can be closed while an approval
+  it gave lives on. The mainnet page now always looks.
 - **"Refused" when the network was down.** The demo showed any error as proof that the app had lost
   its key. Now only the token's own answer, error 9, counts.
 - **Anyone could spoil your search.** An `approve` event with a value of the wrong shape, from any contract
@@ -110,12 +120,13 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
   the ledger entries of one mainnet wallet and closes its 10 real approvals with the built wasm, on
   this machine only: one signature, every approval at zero, every balance untouched, 4.1 million
   instructions of the 400 million a transaction may use.
-- **54 site tests**: 38 on what stands around the signature, 16 on the alerts. Three live runs on testnet
+- **Real approvals, nothing signed.** On December 24, 2026 `npm run test:mainnet` took 340 approvals that were
+  open on mainnet. 290 were given by wallets that have since been closed. For the other 50 the site's
+  request to close was accepted in a simulation, and passed the check above, 50 times out of 50.
+- **68 site tests**: 52 on what stands around the signature, 16 on the alerts. Three live runs on testnet
   (`npm run test:demo`, `npm run test:keys`, `npm run test:watch`), the last one through the real ntfy.sh.
-- **Breaking it on purpose.** Twenty changes that should be caught were made one at a time: five in the
-  contract, four in the site's check and eleven in the alerts. The tests failed on every one. One of the
+- **Breaking it on purpose.** Twenty-six changes that should be caught were made one at a time: five in the
+  contract, ten in the site's checks and eleven in the alerts. The tests failed on every one. One of the
   last eleven got through at first, and has a test of its own now.
-- **Wallet extensions.** Everything above ran with the test wallet, which signs the same requests without
-  a window of its own. One run by hand used Varial on testnet: three approvals given, all three closed
-  with one signature, every limit back at zero. **Not checked:** xBull, Albedo, Hana and Rabet, and
-  lowering a limit with an extension.
+- **Not checked:** wallet extensions, and a close that was really sent on mainnet. Everything that was signed
+  was signed by the test wallet, without a window of its own.

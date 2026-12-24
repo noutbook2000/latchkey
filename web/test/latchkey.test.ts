@@ -2,21 +2,23 @@
 // reaches the wallet, amounts are read exactly, and errors are told in plain words.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Account, scValToNative, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
+import { Account, Networks, scValToNative, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
 import { byDanger } from '../src/lib/approvals';
-import { TESTNET, testnet } from '../src/lib/config';
+import { ON_TESTNET, TESTNET, testnet } from '../src/lib/config';
 import { UnsafeRequest, type Permit } from '../src/lib/guard';
-import { closeKeys, explain, giveKey, lowerKey, SpoiledBy, toUnits } from '../src/lib/latchkey';
+import { closeKey, closeKeys, explain, giveKey, lowerKey, SpoiledBy, toUnits } from '../src/lib/latchkey';
 import { ContractError } from '../src/lib/soroban';
-import { APP, approve, close, contract, owner, request, ROGUE, steal, USDC } from './requests';
+import { APP, approve, close, contract, owner, ownerKey, request, ROGUE, steal, USDC } from './requests';
 
 const permit = { token: USDC, spender: APP };
 let asked = 0;
 const wallet = {
   address: owner,
-  sign: async (x: string) => {
+  sign: async (x: string, passphrase: string) => {
     asked++;
-    return x;
+    const tx = TransactionBuilder.fromXDR(x, passphrase);
+    tx.sign(ownerKey);
+    return tx.toXDR();
   },
 };
 
@@ -76,6 +78,26 @@ test('without them the same list reaches the wallet', async () => {
   server.sendTransaction = async () => ({ status: 'ERROR' }); // far enough: it was signed
   await assert.rejects(closeKeys(wallet, [USDC, contract(12)].map(keyTo)), /refused the transaction/);
   assert.equal(asked, 1);
+});
+
+// One key on the token itself, as on mainnet.
+const theOnly = (tree: Parameters<typeof request>[0]) => async () => TransactionBuilder.fromXDR(request(tree), TESTNET.passphrase);
+test('one key goes with an approval of zero, and nothing else reaches the wallet', async () => {
+  asked = 0;
+  server.prepareTransaction = theOnly(approve(USDC, 0n, 0, APP, [steal]));
+  await assert.rejects(closeKey(wallet, permit, ON_TESTNET), UnsafeRequest);
+  assert.equal(asked, 0);
+  server.prepareTransaction = theOnly(approve(USDC));
+  await assert.rejects(closeKey(wallet, permit, ON_TESTNET), /refused the transaction/);
+  assert.equal(asked, 1);
+});
+test('what the wallet signed for another network is never sent', async () => {
+  server.prepareTransaction = theOnly(approve(USDC));
+  let sent = 0;
+  server.sendTransaction = async () => (sent++, { status: 'ERROR' });
+  const wrong = { address: owner, sign: (x: string) => wallet.sign(x, Networks.PUBLIC) };
+  await assert.rejects(closeKey(wrong, permit, ON_TESTNET), /another network/);
+  assert.equal(sent, 0);
 });
 
 test('amounts are read to the last digit', () => {
