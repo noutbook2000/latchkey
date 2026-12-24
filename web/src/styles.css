@@ -1054,7 +1054,8 @@ blockquote b {
   }
   /* no keys on the ring: the words move up to it */
   .mine-connect .check-ring,
-  .mine-none .check-ring {
+  .mine-none .check-ring,
+  .check.result.empty .check-ring {
     margin-bottom: -36vw;
   }
   .mine-connect,

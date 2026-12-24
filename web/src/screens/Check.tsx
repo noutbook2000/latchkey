@@ -87,8 +87,8 @@ function Result({ report, again }: { report: Report; again: () => void }) {
   const amounts = [...(dollars > 0 ? [`$${coins(dollars)}`] : []), ...total.filter((t) => !t.isDollar).map((t) => `${coins(t.amount)} ${t.symbol}`)];
 
   return (
-    <main className={`check ${list.length ? 'found' : 'empty'}`}>
-      {list.length > 0 && <Ring className="check-ring" keys={ring} ground="var(--pink)" active={active} onHover={setActive} />}
+    <main className={`check result ${list.length ? 'found' : 'empty'}`}>
+      {(list.length > 0 || !unsure) && <Ring className="check-ring" keys={ring} ground="var(--pink)" active={active} onHover={setActive} />}
       <h1>
         {list.length === 0 ? 'No keys' : list.length === 1 ? 'One key' : `${list.length} keys`}
         <br />
