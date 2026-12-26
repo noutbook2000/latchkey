@@ -120,13 +120,14 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
   the ledger entries of one mainnet wallet and closes its 10 real approvals with the built wasm, on
   this machine only: one signature, every approval at zero, every balance untouched, 4.1 million
   instructions of the 400 million a transaction may use.
-- **Real approvals, nothing signed.** On December 24, 2026 `npm run test:mainnet` took 340 approvals that were
-  open on mainnet. 290 were given by wallets that have since been closed. For the other 50 the site's
-  request to close was accepted in a simulation, and passed the check above, 50 times out of 50.
+- **Real approvals, nothing signed.** On December 26, 2026 `npm run test:mainnet` took 351 approvals that were
+  open on mainnet. 290 were given by wallets that have since been closed. For the other 61 the site's
+  request to close was accepted in a simulation, and passed the check above, 61 times out of 61.
 - **68 site tests**: 52 on what stands around the signature, 16 on the alerts. Three live runs on testnet
   (`npm run test:demo`, `npm run test:keys`, `npm run test:watch`), the last one through the real ntfy.sh.
 - **Breaking it on purpose.** Twenty-six changes that should be caught were made one at a time: five in the
   contract, ten in the site's checks and eleven in the alerts. The tests failed on every one. One of the
   last eleven got through at first, and has a test of its own now.
-- **Not checked:** wallet extensions, and a close that was really sent on mainnet. Everything that was signed
-  was signed by the test wallet, without a window of its own.
+- **With a wallet extension.** On December 26, 2026 *Practice* was gone through with Varial on testnet: three
+  approvals, one limit lowered, and all three closed with one signature.
+- **Not checked:** the other wallets, and a close that was really sent on mainnet.

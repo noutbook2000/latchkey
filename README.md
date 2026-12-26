@@ -71,10 +71,10 @@ means ten transactions and ten signatures. The Latchkey contract closes up to 20
 The contract holds no coins, stores nothing, and has no admin and no upgrade function.
 
 It is on testnet only. **On mainnet** the site asks the coin itself: `approve(you, app, 0, 0)`. That needs
-no contract of ours, and takes one signature per key. On December 24, 2026 we built that request for 340
+no contract of ours, and takes one signature per key. On December 26, 2026 we built that request for 351
 approvals that were open on mainnet. 290 of them belong to wallets that have since been closed. For the
-other 50 the network accepted the request, all 50, and it passed our check. Nothing was signed or sent.
-41 of those 50 wallets have no spare XLM, so their owners would have to add some for the fee first
+other 61 the network accepted the request, all 61, and it passed our check. Nothing was signed or sent.
+59 of those 61 wallets have no spare XLM, so their owners would have to add some for the fee first
 (`npm run test:mainnet` counts it again).
 
 **Hearing about the next one.** Pick a wallet, and your phone gets a message when an app gets a key to
@@ -101,8 +101,8 @@ checks and what is left over are in the **[threat model](docs/threat-model.md)**
 | **[Demo](https://latchkey-plum.vercel.app/#/demo)** | testnet | Approve three apps, watch a stranger use one, close all three, watch it fail. |
 
 *Your keys* works with Varial (formerly Freighter), xBull, Albedo, Hana, Rabet and LOBSTR, *Practice* with
-all of them except LOBSTR (it signs for mainnet only) and with a test wallet made in the browser. So far it
-has been run from start to finish with the test wallet only.
+all of them except LOBSTR (it signs for mainnet only) and with a test wallet made in the browser. *Practice* has
+been run from start to finish with the test wallet and with Varial. On mainnet we have not signed anything yet.
 
 There is no server of ours, no account and no analytics. The site talks to public Stellar servers
 directly, and to ntfy.sh on the alerts page.
