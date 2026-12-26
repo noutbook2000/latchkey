@@ -164,10 +164,11 @@ function Keys({ place, wallet, leave }: { place: Place; wallet: Wallet; leave: (
   async function act(label: string, work: () => Promise<Notice>) {
     setBusy(label);
     setNotice(null);
+    let said: Notice;
     try {
-      setNotice(await work());
+      said = await work();
     } catch (e) {
-      setNotice({ text: explain(e), bad: true });
+      said = { text: explain(e), bad: true };
     }
     try {
       const before = report?.approvals ?? [];
@@ -184,6 +185,8 @@ function Keys({ place, wallet, leave }: { place: Place; wallet: Wallet; leave: (
     } catch (e) {
       setTrouble(explain(e));
     }
+    // Said only now, together with what was read: a headline must never contradict the line under it.
+    setNotice(said);
     setGone(new Set());
     setBusy('');
   }
