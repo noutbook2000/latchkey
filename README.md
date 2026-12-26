@@ -7,8 +7,8 @@ take your coins, and everyone else who can sign for your account. Then it takes 
 
 **Live:** https://latchkey-plum.vercel.app
 
-**Video (1:49):** https://youtu.be/xgFtNPU0xC4: a real wallet checked on mainnet, the whole testnet demo,
-taking keys back on mainnet, and an alert when a new key appears.
+**Video (1:59):** https://youtu.be/EJOlj29iSbY: a real wallet checked on mainnet, the whole testnet demo,
+taking keys back on mainnet, a second owner let in and taken off, and the alerts.
 
 <p>
   <a href="https://latchkey-plum.vercel.app"><img src="docs/img/home.jpg" width="49%" alt="Home: the question, a ring of keys cut from real apps, and a field for any wallet address"></a>
