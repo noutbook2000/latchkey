@@ -15,6 +15,8 @@
     "test:demo": "vite build --ssr test/live-demo.ts --outDir node_modules/.test-demo --logLevel warn && node node_modules/.test-demo/live-demo.js",
     "test:keys": "vite build --ssr test/live-keys.ts --outDir node_modules/.test-keys --logLevel warn && node node_modules/.test-keys/live-keys.js",
     "test:mainnet": "vite build --ssr test/live-mainnet.ts --outDir node_modules/.test-mainnet --logLevel warn && node node_modules/.test-mainnet/live-mainnet.js",
+    "test:owner": "vite build --ssr test/live-owner.ts --outDir node_modules/.test-owner --logLevel warn && node node_modules/.test-owner/live-owner.js",
+    "test:signers": "vite build --ssr test/live-signers.ts --outDir node_modules/.test-signers --logLevel warn && node node_modules/.test-signers/live-signers.js",
     "test:watch": "vite build --ssr test/live-watch.ts --outDir node_modules/.test-watch --logLevel warn && node node_modules/.test-watch/live-watch.js",
     "watch": "vite build --ssr watcher/main.ts --outDir node_modules/.watch --logLevel warn && node node_modules/.watch/main.js",
     "watch:new": "vite build --ssr watcher/new-list.ts --outDir node_modules/.watch-new --logLevel warn && node node_modules/.watch-new/new-list.js"

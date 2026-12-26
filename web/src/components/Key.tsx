@@ -1,5 +1,5 @@
 // One app, one key. The head and the teeth are cut from the app's address, so every app has its own
-// key and the same app always gets the same one.
+// key and the same app always gets the same one. A key with a crown opens everything: it is a signer.
 
 import type { ReactNode } from 'react';
 
@@ -39,14 +39,23 @@ const HEADS: ((edge: number) => ReactNode)[] = [
   (e) => <path d="M-34-6H34L48 40 14 74H-14L-48 40Z" strokeWidth={12 + e} />,
 ];
 
+const CROWN = (e: number) => (
+  <>
+    <path d="M-46 76-60-14-29 24 0-44 29 24 60-14 46 76Z" strokeWidth={8 + e} />
+    {[-60, 0, 60].map((x) => (
+      <circle key={x} cx={x} cy={x ? -20 : -50} r="11" strokeWidth={e} />
+    ))}
+  </>
+);
+
 /** Draws around (0, 0), the middle of the hole the ring goes through. `ground` shows through it,
  * and separates the key from its neighbours unless it hangs `alone`. */
-export function KeyArt({ seed, ground, alone }: { seed: string; ground: string; alone?: boolean }) {
+export function KeyArt({ seed, ground, alone, crown }: { seed: string; ground: string; alone?: boolean; crown?: boolean }) {
   const b = bytes(seed);
   const teeth = blade(b.slice(0, 6).map((v) => 3 + (v % 5) * 3));
   const shape = (color: string, edge: number) => (
     <g fill={color} stroke={color} strokeWidth={edge} strokeLinejoin="round">
-      {HEADS[b[6] % HEADS.length](edge)}
+      {(crown ? CROWN : HEADS[b[6] % HEADS.length])(edge)}
       <rect x="-21" y="70" width="42" height="15" rx="4" />
       <path d={teeth} />
     </g>

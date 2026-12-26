@@ -4,6 +4,7 @@ import {
   Contract,
   Keypair,
   nativeToScVal,
+  Operation,
   rpc,
   scValToNative,
   TransactionBuilder,
@@ -41,6 +42,8 @@ export class Chain {
   servers: rpc.Server[];
   private turn = 0;
   private restUntil = new Map<rpc.Server, number>();
+  /** The ledger our last transaction went into. A server that is not there yet would show things as they were. */
+  private atLeast = 0;
   private active = 0;
   private waiting: (() => void)[] = [];
   constructor(
@@ -84,6 +87,7 @@ export class Chain {
         });
         const j = await r.json();
         if (j.error) throw new Error(j.error.message);
+        this.upToDate(j.result?.latestLedger);
         return j.result as T;
       }),
     );
@@ -97,10 +101,18 @@ export class Chain {
         .setTimeout(30)
         .build();
       const sim = await server.simulateTransaction(tx);
+      this.upToDate(sim.latestLedger);
       if (rpc.Api.isSimulationError(sim)) throw new ContractError(sim.error);
       if (!sim.result) throw new Error('empty simulation result');
       return scValToNative(sim.result.retval) as T;
     });
+  }
+
+  wrote(ledger: number) {
+    this.atLeast = Math.max(this.atLeast, ledger);
+  }
+  private upToDate(ledger?: number) {
+    if (ledger !== undefined && ledger < this.atLeast) throw new Error('This server is behind.');
   }
 
   /** Servers in the order to ask them: they take turns, and one that turned us away rests a while. */
@@ -149,6 +161,13 @@ export class CantPay extends Error {
   }
 }
 
+/** One signature of the wallet's own key is not enough here. */
+export class NeedsOthers extends Error {
+  constructor() {
+    super('This wallet needs more signatures than yours.');
+  }
+}
+
 // ───────────── writes ─────────────
 
 export type Signer = {
@@ -162,17 +181,34 @@ export type Sent = { hash: string; result: unknown };
 const lastSent = new Map<string, bigint>();
 const numberKey = (chain: Chain, address: string) => `${chain.passphrase} ${address}`;
 
+/** The wallet with the number its next transaction has to follow. */
+async function sender(chain: Chain, server: rpc.Server, address: string) {
+  const onLedger = await server.getAccount(address).catch((e) => {
+    throw /not found/i.test(String((e as Error)?.message)) ? new CantPay('missing') : e;
+  });
+  const found = BigInt(onLedger.sequenceNumber());
+  const sent = lastSent.get(numberKey(chain, address)) ?? 0n;
+  return new Account(address, String(found > sent ? found : sent));
+}
+
+type ClassicOperation = ReturnType<typeof Operation.setOptions>;
+/** A transaction with no contract in it. The network can't try it for nothing, so what it needs is checked before. */
+export function prepareClassic(chain: Chain, from: string, operations: ClassicOperation[]): Promise<string> {
+  return chain.somewhere(
+    async (server) => {
+      const tx = new TransactionBuilder(await sender(chain, server, from), { fee: '10000', networkPassphrase: chain.passphrase });
+      for (const op of operations) tx.addOperation(op);
+      return tx.setTimeout(120).build().toXDR();
+    },
+    () => chain.servers,
+  );
+}
+
 /** Builds a call and lets the network run it once for nothing: the request a wallet would be asked to sign. */
 export function prepare(chain: Chain, from: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<string> {
   return chain.somewhere(
     async (server) => {
-      const onLedger = await server.getAccount(from).catch((e) => {
-        throw /not found/i.test(String((e as Error)?.message)) ? new CantPay('missing') : e;
-      });
-      const found = BigInt(onLedger.sequenceNumber());
-      const sent = lastSent.get(numberKey(chain, from)) ?? 0n;
-      const account = new Account(from, String(found > sent ? found : sent));
-      const raw = new TransactionBuilder(account, { fee: '10000', networkPassphrase: chain.passphrase })
+      const raw = new TransactionBuilder(await sender(chain, server, from), { fee: '10000', networkPassphrase: chain.passphrase })
         .addOperation(new Contract(contractId).call(method, ...args))
         .setTimeout(120)
         .build();
@@ -216,6 +252,7 @@ export async function submit(chain: Chain, signedXdr: string): Promise<Sent> {
     () => chain.servers,
   );
   if (sent.status === 'ERROR' && /insufficient_?balance/i.test(why(sent.errorResult))) throw new CantPay('poor');
+  if (sent.status === 'ERROR' && /bad_?auth/i.test(why(sent.errorResult))) throw new NeedsOthers();
   if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') {
     throw new Error(`The network refused the transaction (${sent.status}). Try again in a few seconds.`);
   }
@@ -226,6 +263,7 @@ export async function submit(chain: Chain, signedXdr: string): Promise<Sent> {
   if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     throw new Error(`Transaction ${sent.hash.slice(0, 8)}… failed on chain (${done.status}).`);
   }
+  chain.wrote(done.ledger);
   if ('source' in signed) lastSent.set(numberKey(chain, signed.source), BigInt(signed.sequence));
   const ret = 'returnValue' in done && done.returnValue ? scValToNative(done.returnValue) : undefined;
   return { hash: sent.hash, result: ret };

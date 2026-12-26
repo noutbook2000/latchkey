@@ -41,6 +41,11 @@ check, down to the exact amount and end date. On mainnet the tree is one line,
 below it. A network fee above 1 XLM is refused too (100 on
 testnet, where storage can get thousands of times dearer within hours and the coins are play money).
 
+Taking another signer off the account is not a contract call but a plain Stellar operation,
+`set_options`. The same operation can take the owner's own key away or raise what a payment takes, so it
+has a check of its own: the owner's account, exactly the signers that were ticked, weight 0, and no other
+field set.
+
 What the wallet hands back is checked too: it has to be the same transaction, with a signature that fits
 this network. Some wallets sign for the network they are switched to, whatever the page asks for.
 
@@ -49,6 +54,9 @@ this network. Some wallets sign for the network they are switched to, whatever t
 | Threat | What stops it | What is left over | Tested by |
 | --- | --- | --- | --- |
 | **A rogue token** asks for more than closing its approval | The check above. In the contract, a signature for zero approvals gives a token no way to move anything else. | A site other than this one may skip the check. Read what your wallet shows. | `a_rogue_token_cannot_reach_other_coins`, `the_signature_covers_only_approvals_of_zero`; site: 34 cases in `guard.test.ts` |
+| **Somebody added a second signer** to your account and can take everything, with no approval at all | The site reads the signers off the account and puts them first, with a crown on their key. If your own key still decides, they go with one signature, on mainnet too. | If the thief has already raised the thresholds, your key can't undo it alone. The page says so, offers nothing to sign, and tells you to send nothing more there. | `npm run test:owner`: a theft, the removal, and the next theft refused; `a thief who raised the thresholds leaves the owner with nothing to decide` |
+| **Removing a signer locks the wallet**, because the others were needed | The weights are read again right before signing. The site refuses unless your own key alone can send, pay and change signers. | You can still remove a backup key you wanted to keep. Nothing is ticked for you on mainnet, and the page warns you. | `the weights are read again before signing: a wallet that would lock is never asked to sign` |
+| **A thief dresses up as a guard** by adding the mark of LOBSTR Vault next to their own key | The mark is named together with the words that anyone can put it there. The thief's own key is listed like any other. | You have to know whether you set the guard up. | `the mark of a guarding service is named, and never counted as an owner` |
 | **The wallet hands back something else:** another transaction, no signature, or a signature for another network | The site compares it with what it asked for, and sends nothing that differs. | A signature by another signer of the same account can't be checked here: the network judges it. | 6 cases in `guard.test.ts`; `what the wallet signed for another network is never sent` |
 | **You close a key you still need** on mainnet, and a card or an app stops working | Nothing is ticked until you tick it, and the page says what happens to an app without its key. | Giving the key back is up to the app: it will ask for a new approval. | |
 | **A fake token puts itself on your list.** Anyone can deploy a token that says you approved something, under any name, "USDC" included | It can't take real coins: an approval works only inside its own token. Dollars are added up by contract address, never by name. | The row shows the name the token gave itself. Look at the contract before you trust a name. | |
@@ -59,27 +67,29 @@ this network. Some wallets sign for the network they are switched to, whatever t
 | **Lowering gives an app a second helping.** You see 500 left, the app takes 450, and "lower to 100" would hand it 50 more | `lower` reads the allowance in the same call and refuses unless the new limit is below what is left. | None known. | `lower_never_hands_back_what_was_already_spent`, `lower_only_ever_goes_down` |
 | **The signature no longer fits** when the network runs it, a few seconds after signing | Nothing the owner signs depends on the ledger number or the time. | None known. See [Fixed while building](#fixed-while-building). | `the_signature_still_fits_in_a_later_ledger` |
 | **An approval is missed** and the page looks clean | Three searches run side by side: a week of `approve` events, the wallet's own transactions, and a direct question about every app seen holding approvals. What could not be searched or read is named on the page. | One kind can escape: older than 7 days, sent by an app for you, to an app nobody else used this week. The page says so. In a very busy wallet, only the last 2,000 transactions are read, and the page says that too. | compared by hand with approvals already known from mainnet events: none that was still open was missed |
-| **A public server lies** about the ledger | On mainnet, three servers from different operators take turns, so one that is down does not matter. | Their answers are not compared. A server that hides an approval could make a wallet look clean. It can't get more signed than the page shows: the check reads the request itself. | |
+| **A public server lies** about the ledger | On mainnet, three servers from different operators take turns, so one that is down does not matter. After you sign something, a server that has not seen it yet is not believed. | Their answers are not compared. A server that hides an approval could make a wallet look clean. It can't get more signed than the page shows: the check reads the request itself. | |
 | **The site is replaced** by someone else's code | The site is static files, with no server of its own. Your wallet shows the calls it signs. | A changed site can ask for anything and skip its own check. The wallet's screen is the last line. | |
 | **The test wallet's key** leaks | It is made for testnet, holds play money, and can't be picked on the mainnet page. | The key sits in the browser's local storage, where any script on the page could read it. Don't send real coins to it. | |
 | **Your address** is seen | There are no accounts and no analytics. The address you check stays after the `#` in the link, which browsers don't send to the site's host. | The public Stellar servers that answer the search see it, together with your IP address. | |
 | **A fake alert** sends you to a page that steals coins | Alerts go to a topic with a random name, 80 bits long, kept by your browser and your phone. The entry on the list is sealed for the watcher (P-256, AES-GCM), so nobody can look the name up. | Whoever learns the name can post to it. ntfy.sh sees names and messages. | `an entry shows neither the wallet nor the topic, and never looks the same twice`, `a copied, changed or made-up entry does not open` |
 | **A rogue coin speaks through an alert.** A coin picks its own name, and the name could hold a link | Only letters and digits, 12 at most, get into a message. Anything else becomes "a coin". | None known. | `a made-up coin can neither drown real alerts nor put its words into a message` |
 | **Someone drowns the real alert.** Anyone can deploy a coin that says you approved something, hundreds of times | Alerts about such coins stop after five per topic in a run, and half of the messages are kept for coins run by Stellar's own asset contract, whose approvals can't be made up. | Someone could sign up many busy wallets and use up the free messages of ntfy.sh for that hour. Alerts then wait for the next run. | the same test |
+| **A new signer goes unnoticed**: the network sends no event for one | Every round the watcher compares the account with how it was, and remembers a new signer only once its message is out. A signer added between two runs rings in the next one. | What was there before you started watching does not ring: check the wallet first. | 9 cases in `watch.test.ts` |
 | **An alert is lost** | What could not be delivered stays in line, and the next run starts before it. An approval nobody could read rings anyway after three tries. | The watcher runs on GitHub's free schedule and can be away for up to an hour. Testnet is wiped a few times a year, and the list with it: the alerts page then says to start again, but only when you open it. | `while ntfy is down the alert waits, and the next run starts before it`, `while a network is down its alert waits too, and does not hold up anything else`, `an approval nobody can read rings after three tries instead of staying silent` |
-| **Who watches whom** leaks | Entries are sealed and sent from accounts used once. The watcher's log holds counts only. | The watcher's key opens the whole list. Whoever got it could read every wallet and topic, and send fake alerts. It can't touch any coins. | `the log never names a wallet or a topic` |
+| **Who watches whom** leaks | Entries are sealed and sent from accounts used once. The watcher's log holds counts only. What it keeps between runs about signers are marks (HMAC-SHA-256) that nobody can match to a wallet without its key. | The watcher's key opens the whole list. Whoever got it could read every wallet and topic, and send fake alerts. It can't touch any coins. | `the log never names a wallet or a topic`, `what is kept between runs names no wallet and no signer, and forgets wallets nobody watches` |
 | **The demo apps** are taken for real ones | They exist on testnet only. Anyone can make them take coins from a wallet that approved them, which is the point of the demo, and anyone can make them give everything back to its owner. | None of this would exist on mainnet. | `takes_nothing_without_an_approval`, `gives_everything_back_once_and_only_to_the_owner` |
 
 ## What Latchkey does not see
 
-An approval is one way to let others at your coins. These are others, and Latchkey says nothing about
-them:
+Approvals and signers are two ways to let others at your coins. These are more, and Latchkey says nothing
+about them:
 
-- **signers** added to your account, and the rules of a smart wallet;
+- **the rules of a smart wallet:** a contract keeps its own list of who may sign;
 - **coins already inside an app**: deposits, pool shares, open orders;
 - **transactions you signed** that someone is still holding.
 
-An open approval is not proof of anything bad, either. Most apps need one to work.
+Neither an open approval nor another signer is proof of anything bad. Most apps need an approval to work,
+and a backup key or a wallet shared on purpose has another signer.
 
 ## Known limits
 
@@ -123,11 +133,17 @@ An open approval is not proof of anything bad, either. Most apps need one to wor
 - **Real approvals, nothing signed.** On December 26, 2026 `npm run test:mainnet` took 351 approvals that were
   open on mainnet. 290 were given by wallets that have since been closed. For the other 61 the site's
   request to close was accepted in a simulation, and passed the check above, 61 times out of 61.
-- **68 site tests**: 52 on what stands around the signature, 16 on the alerts. Three live runs on testnet
-  (`npm run test:demo`, `npm run test:keys`, `npm run test:watch`), the last one through the real ntfy.sh.
-- **Breaking it on purpose.** Twenty-six changes that should be caught were made one at a time: five in the
-  contract, ten in the site's checks and eleven in the alerts. The tests failed on every one. One of the
-  last eleven got through at first, and has a test of its own now.
+- **Real signers, read twice.** On December 26, 2026 `npm run test:signers` read 741 mainnet accounts that had
+  just sent a payment. 23 have another signer, and Horizon, a second source, gave the same signers and
+  weights for all 23. For 19 of them one of those signers is enough to take everything. In 5 of the 19 the
+  account's own key can still take it off. In 10 more the own key weighs nothing at all, so they were probably
+  set up that way.
+- **103 site tests**: 78 on what stands around the signature, 25 on the alerts. Four live runs on testnet
+  (`npm run test:demo`, `npm run test:keys`, `npm run test:owner`, `npm run test:watch`), the last one
+  through the real ntfy.sh.
+- **Breaking it on purpose.** Forty-four changes that should be caught were made one at a time: five in the
+  contract, twenty-one in the site's checks and eighteen in the alerts. The tests fail on every one. Three of
+  those in the alerts got through at first, and have tests of their own now.
 - **With a wallet extension.** On December 26, 2026 *Practice* was gone through with Varial on testnet: three
   approvals, one limit lowered, and all three closed with one signature.
-- **Not checked:** the other wallets, and a close that was really sent on mainnet.
+- **Not checked:** the other wallets, and anything really sent on mainnet, a close or a removal of a signer.

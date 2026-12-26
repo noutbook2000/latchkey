@@ -1,14 +1,17 @@
-// Watches approvals on mainnet and testnet and tells the owners about new ones. It only reads the
-// networks: it holds no coins and signs nothing. main.ts runs it, network.ts talks to the servers.
+// Watches approvals and account signers on mainnet and testnet and tells the owners about new ones. It
+// only reads the networks: it holds no coins and signs nothing. main.ts runs it, network.ts talks to
+// the servers.
 //
 // Three things it must not do:
 //   - lose an alert: what could not be delivered is kept, and `state` never moves past it;
 //   - let strangers silence it: anyone can deploy a coin that claims you approved something, so
 //     alerts about such coins have a small limit of their own and never use up the real ones;
-//   - tell who is watched: the log is public, so it holds counts only.
+//   - tell who is watched: the log is public, so it holds counts only, and what is kept between runs
+//     holds marks that mean nothing without the watcher's key.
 import type { Approval, Approve } from '../src/lib/approvals';
 import type { Entry } from '../src/lib/watchlist';
-import { hasKey, tooMany, unreadKey, welcome, type Post, type Scene } from './message';
+import type { Signers } from '../src/lib/signers';
+import { hasKey, newSigner, tooMany, unreadKey, welcome, type Post, type Scene } from './message';
 
 export type Network = {
   name: 'mainnet' | 'testnet';
@@ -19,13 +22,19 @@ export type Network = {
   look: (e: Approve) => Promise<Approval | 'closed' | 'unread'>;
   /** Is this coin run by Stellar's own asset contract? Then nobody can fake its approvals. */
   isOwnAsset: (token: string) => Promise<boolean>;
+  /** Who else can sign for these accounts now. One that is not on this network is left out. */
+  signers: (addresses: string[]) => Promise<{ signers: Map<string, Signers>; ledger: number }>;
 };
+/** For every wallet the signers it was seen with, all as marks. */
+type Known = Record<string, string[]>;
 export type Listed = Entry & { at: number; place: string };
-export type State = { list?: string; mainnet?: number; testnet?: number };
+export type State = { list?: string; mainnet?: number; testnet?: number; signers?: Partial<Record<Network['name'], Known>> };
 type Parts = {
   networks: Network[];
   /** Entries of the list after this place, oldest first. */
   list: (after: string) => Promise<Listed[]>;
+  /** The same text always gives the same mark, and nobody else can tell what it was. */
+  mark: (text: string) => Promise<string>;
   post: (p: Post) => Promise<void>;
   log: (line: string) => void;
 };
@@ -52,6 +61,10 @@ export class Watcher {
   private readonly seen = new Set<string>();
   private readonly told = new Map<string, number>();
   private readonly counts = new Map<string, number>();
+  /** The ledger the signers were last read at. An older answer comes from a server that is behind. */
+  private readonly signersAt = new Map<string, number>();
+  /** Topics that know about a new signer already, while others still wait for it. */
+  private readonly partly = new Map<string, Set<string>>();
 
   constructor(
     private readonly parts: Parts,
@@ -76,6 +89,7 @@ export class Watcher {
     await this.attempt('the list', () => this.readList());
     await Promise.all(this.parts.networks.map((n) => this.attempt(n.name, () => this.readNetwork(n))));
     await this.attempt('ntfy', () => this.deliver());
+    for (const n of this.parts.networks) await this.attempt(`${n.name} signers`, () => this.readSigners(n));
     const sent = this.posts - before;
     if (sent) this.parts.log(`${sent} sent, ${this.due.length + this.greet.length} waiting, ${this.watched.size} wallets watched`);
     return sent;
@@ -120,6 +134,47 @@ export class Watcher {
     this.read[net.name] = Math.max(last ?? 0, latest);
   }
 
+  /**
+   * There is no event for a new signer, so every round compares the account with how it was. The first
+   * look at a wallet only remembers. What was seen is kept once its message is out, not before.
+   */
+  private async readSigners(net: Network) {
+    const wallets = [...this.watched.keys()].filter((a) => a[0] === 'G');
+    if (!wallets.length) return;
+    const { signers, ledger } = await net.signers(wallets);
+    if (ledger < (this.signersAt.get(net.name) ?? 0)) return;
+    this.signersAt.set(net.name, ledger);
+    const before = this.read.signers?.[net.name] ?? {};
+    const after: Known = {};
+    // A wallet nobody watches any more is forgotten here. One we could not finish stays as it was.
+    for (const address of wallets) {
+      const id = await this.parts.mark(`${net.name} ${address}`);
+      if (before[id]) after[id] = before[id];
+    }
+    this.read.signers = { ...this.read.signers, [net.name]: after };
+    for (const [address, s] of signers) {
+      const id = await this.parts.mark(`${net.name} ${address}`);
+      const marks: string[] = [];
+      for (const o of s.others) {
+        // It counts as new again when it could not pay alone and now can.
+        const powers = [await this.parts.mark(`${id} ${o.key}`), ...(o.alone ? [await this.parts.mark(`${id} ${o.key} alone`)] : [])];
+        marks.push(...powers);
+        if (!before[id] || powers.every((m) => before[id].includes(m))) continue;
+        const scene = { address, test: net.name === 'testnet', explorer: net.explorer };
+        const last = powers.at(-1)!;
+        const told = this.partly.get(last) ?? new Set();
+        this.partly.set(last, told);
+        for (const topic of this.watched.get(address) ?? []) {
+          if (told.has(topic)) continue;
+          if (!(await this.ring(topic, true, newSigner(o, scene, !s.ownDecides), scene))) return;
+          told.add(topic);
+        }
+      }
+      after[id] = marks;
+      for (const m of marks) this.partly.delete(m);
+    }
+  }
+
   private async deliver() {
     for (const d of [...this.due]) {
       if (await this.tell(d)) this.due.splice(this.due.indexOf(d), 1);
@@ -134,7 +189,7 @@ export class Watcher {
   /** True when there is nothing left to do about it. Throws when ntfy doesn't take messages. */
   private async tell(d: Due): Promise<boolean> {
     const { net, e } = d;
-    const scene: Scene = { address: e.owner, test: net.name === 'testnet', explorer: net.explorer, tx: e.tx };
+    const scene = { address: e.owner, test: net.name === 'testnet', explorer: net.explorer, tx: e.tx };
     if (!d.said) {
       const answer = await Promise.all([net.look(e), net.isOwnAsset(e.token)]).catch(() => null);
       if (!answer) return false; // this network is not answering: the others don't wait for it
@@ -150,16 +205,21 @@ export class Watcher {
     }
     const { text, own } = d.said;
     while (d.topics.length) {
-      const [topic] = d.topics;
-      const kind = `${topic} ${own ? 'real' : 'other'}`;
-      const n = this.counts.get(kind) ?? 0;
-      const most = own ? MOST_REAL : MOST_OTHER;
-      const room = this.posts < MOST_POSTS - (own ? 0 : FOR_REAL_COINS);
-      if (own && !room) return false; // kept for the next run, which has messages of its own
-      if (n <= most && room) await this.send(topic, n < most ? text : tooMany(scene));
-      this.counts.set(kind, n + 1);
+      if (!(await this.ring(d.topics[0], own, text, scene))) return false;
       d.topics.shift();
     }
+    return true;
+  }
+
+  /** One alert to one topic, within the limits. False when it has to wait for the next run, which has messages of its own. */
+  private async ring(topic: string, own: boolean, text: Omit<Post, 'topic'>, scene: Scene): Promise<boolean> {
+    const kind = `${topic} ${own ? 'real' : 'other'}`;
+    const n = this.counts.get(kind) ?? 0;
+    const most = own ? MOST_REAL : MOST_OTHER;
+    const room = this.posts < MOST_POSTS - (own ? 0 : FOR_REAL_COINS);
+    if (own && !room) return false;
+    if (n <= most && room) await this.send(topic, n < most ? text : tooMany(scene));
+    this.counts.set(kind, n + 1);
     return true;
   }
 

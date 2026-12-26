@@ -13,7 +13,7 @@ export const TESTNET = {
   explorer: 'https://stellar.expert/explorer/testnet',
 };
 
-/** Real coins. The only thing the site ever asks a wallet to sign here is an approval of zero. */
+/** Real coins. The site asks a wallet to sign two things here: an approval of zero, and taking a signer off. */
 export const MAINNET = {
   passphrase: 'Public Global Stellar Network ; September 2015',
   /** Public RPCs that allow browser requests; tried in order. */

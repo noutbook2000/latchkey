@@ -341,6 +341,50 @@ blockquote b {
   margin-bottom: 8px;
 }
 
+/* ── home: the key with a crown ── */
+.crown {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 9svh var(--edge) 6svh;
+  background: var(--ink);
+  color: var(--paper);
+  overflow: clip;
+}
+.crown h2 {
+  position: relative;
+  font-size: min(13.4vw, 23svh);
+}
+.crown-ring {
+  position: absolute;
+  top: 0;
+  right: -4vw;
+  width: min(62vw, 116svh);
+}
+.crown-foot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 24px 48px;
+}
+.crown-foot p {
+  font-size: clamp(19px, 1.75vw, 26px);
+  line-height: 1.3;
+  max-width: 25em;
+  text-wrap: pretty;
+}
+.crown .btn:hover {
+  background: var(--red);
+  color: var(--paper);
+}
+.crown :focus-visible {
+  outline-color: var(--pink);
+}
+
 /* ── home: alerts ── */
 .alerts {
   position: relative;
@@ -653,6 +697,10 @@ blockquote b {
 .mine .keys li > .btn {
   margin-top: 0;
 }
+/* nothing to tick when this wallet's own key can't take it back */
+.mine .keys li > div:first-child {
+  grid-column: 1 / 3;
+}
 .tick {
   position: relative;
   width: clamp(44px, 4.6vw, 72px);
@@ -958,6 +1006,16 @@ blockquote b {
   }
   .address .plain {
     margin: 12px 0 0;
+  }
+  .crown h2 {
+    font-size: 18vw;
+  }
+  .crown-ring {
+    position: relative;
+    align-self: center;
+    right: 0;
+    width: 108vw;
+    margin: -9svh 0 -22vw;
   }
   .alerts h2 {
     font-size: 17.6vw;

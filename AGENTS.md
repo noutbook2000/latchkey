@@ -10,9 +10,11 @@ README explains the product; this file says how the code fits together and how t
 | contract tests (20) | repo root | `cargo test` |
 | contract wasm | repo root | `stellar contract build` (Stellar CLI 30; plain `cargo build` for wasm is refused by soroban-sdk 30) |
 | site, dev | `web/` | `npm ci && npm run dev` (Node 22.12+) |
-| site tests (68) | `web/` | `npm test` |
+| site tests (103) | `web/` | `npm test` |
 | site, type check and build | `web/` | `npm run build` (`tsc -b && vite build`) |
 | the demo and *Your keys*, live on testnet | `web/` | `npm run test:demo`, `npm run test:keys` (about 40 s each) |
+| a second owner takes coins, is taken off, and can't any more, live on testnet | `web/` | `npm run test:owner` (about 45 s) |
+| who can sign for real mainnet accounts, compared with Horizon | `web/` | `npm run test:signers` (read-only, about 40 s) |
 | closing real mainnet approvals, simulated only | `web/` | `npm run test:mainnet` (read-only, about 40 s) |
 | the alerts, live through ntfy | `web/` | `npm run watch:new` once, then `npm run test:watch` |
 | end-to-end on testnet | repo root | `scripts/e2e-testnet.sh <owner> <stranger>` (two Stellar CLI identities) |
@@ -33,6 +35,7 @@ deployments/mainnet.json         the mainnet contract, null while there is none:
 deployments/watchlist.json       the public half of the watch list (sealed entries only)
 scripts/                         deploy-testnet.sh, e2e-testnet.sh, scan-network.mjs, mainnet-copy.mjs
 web/src/lib/approvals.ts         finds who can still take coins from a wallet: three searches, then a read of each pair
+web/src/lib/signers.ts           who else can sign for the account itself, and what their weights mean
 web/src/lib/guard.ts             the check between a token and the signature: what may be signed, and nothing else
 web/src/lib/latchkey.ts          close one (mainnet), close many, lower, and the testnet practice keys
 web/src/lib/wallet.ts            Varial, xBull, Albedo, Hana, Rabet, LOBSTR and the browser test wallet, behind one signer
@@ -48,14 +51,19 @@ docs/threat-model.md             threats, what stops each, what is left over
 
 ## Rules that are easy to break
 
-- **On mainnet the site signs one thing only:** `approve(owner, app, 0, 0)`. No key is ticked for the visitor
-  there, and tests never send a mainnet transaction.
+- **On mainnet the site signs two things only:** `approve(owner, app, 0, 0)`, and `set_options` that gives a
+  signer the weight 0. Nothing is ticked for the visitor there, and tests never send a mainnet transaction.
+- **Never lock a wallet.** `removeSigners` reads the weights again and refuses unless the wallet's own key
+  is enough, alone, to pay and to change signers. A classic operation can't be simulated, so nothing else
+  would warn. The site adds a signer on testnet only, and `guard.ts` refuses it elsewhere.
+- **A mark is not a guard.** LOBSTR Vault and StellarGuard mark accounts with an address that spells their
+  name. Anyone can add it, a thief too, so the page says whose mark it is and never that the wallet is safe.
 - **Check what the wallet hands back.** `assertSigned` in `guard.ts` compares it with the request: same
   transaction, signed for this network. LOBSTR always signs for mainnet, so it is offered only there.
 - **Check the request before the wallet sees it.** A token is somebody else's code, and its `approve`
   can ask for a transfer of the owner's other coins in the same signature. Every transaction to be
   signed goes through `guard.ts`, which accepts exactly the listed approvals and nothing else. A new
-  kind of request needs its own check there and its own cases in `web/test/guard.test.ts`.
+  kind of request needs its own check there and its own cases in `web/test/guard.test.ts` or `signers.test.ts`.
 - **Nothing the owner signs may depend on the ledger.** The transaction runs a few ledgers after it
   was signed, so an argument read from `env.ledger()` would no longer match. That is why `close`
   passes a constant (test `the_signature_still_fits_in_a_later_ledger`).

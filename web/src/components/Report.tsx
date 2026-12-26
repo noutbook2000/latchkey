@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 import type { Approval, Report, Source } from '../lib/approvals';
 import { LOOKS_LIKE } from '../lib/config';
 import { and, coins, day, shortAddress } from '../lib/format';
+import type { OtherSigner, Signers } from '../lib/signers';
 import { Ring } from './Ring';
 
 const SEARCHES: Record<Source, string> = {
+  signers: 'Who else can sign for this wallet',
   recent: 'Approvals from the last 7 days',
   history: 'This wallet’s own transactions',
   known: 'Every app seen with a key this week',
@@ -67,6 +69,53 @@ export function Doubts({ report, again }: { report: Report; again: () => void })
 
 export const idOf = (a: Approval) => `${a.spender}${a.token}`;
 export const nameOf = (a: Approval) => a.app ?? `App ${shortAddress(a.spender)}`;
+
+/** Another signer in a few words. */
+export const signerName = ({ key }: OtherSigner) =>
+  key[0] === 'X' ? 'A secret word' : key[0] === 'T' ? 'A prepared transaction' : key[0] === 'P' ? 'A signed message' : shortAddress(key);
+
+/** "GABC…WXYZ can take everything" and why. */
+export function SignerWords({ s, all, explorer }: { s: OtherSigner; all: Signers; explorer: string }) {
+  const kind = s.key[0];
+  return (
+    <>
+      <h2>
+        {signerName(s)} {s.alone ? 'can take everything' : 'can sign with others'}
+      </h2>
+      <p>
+        {kind === 'T'
+          ? 'It was agreed in advance and can run at any time. We can see that it exists, not what it does. '
+          : s.alone
+            ? `${kind === 'G' ? 'It is a second owner' : 'Whoever has it is a second owner'}: one signature moves any coin here, with no limit and no end date. `
+            : `It has ${s.weight} of the ${all.pay} votes it takes to move coins. `}
+        {kind === 'G' && (
+          <a href={`${explorer}/account/${s.key}`} target="_blank" rel="noreferrer">
+            See this address on Stellar Expert
+          </a>
+        )}
+      </p>
+    </>
+  );
+}
+
+/** Who it takes to move coins, when no other signer can do it alone. */
+export function sharedBy({ others, pay, ownPays }: Signers): string {
+  const together = others.reduce((s, o) => s + o.weight, 0) >= pay;
+  const who = others.length === 1 ? 'Another key' : `${others.length} other keys`;
+  if (!ownPays) return 'Moving coins from this wallet takes more than one signature.';
+  return together ? `${who} can move its coins too, but only together.` : `${who} can sign for this wallet, but can’t move its coins without its own key.`;
+}
+
+/** What the weights mean for whoever holds the wallet's own key. Null when that key decides everything. */
+export function powerOf(s: Signers): string | null {
+  if (!s.others.length || s.ownDecides) return null;
+  return s.ownPays
+    ? 'This wallet’s own key can move coins, but it can’t take the others off by itself.'
+    : 'This wallet’s own key can’t move coins or take the others off by itself. If you set it up that way, all is well. If you did not, send nothing more here.';
+}
+
+/** The mark of a guarding service, without taking its word for it. */
+export const markOf = (s?: Signers) => (s?.mark ? `It carries the mark of ${s.mark}. Anyone can put that mark on a wallet, so trust it only if you set it up.` : null);
 
 /** "Swap app can take 5,000 XLM" and the terms under it. */
 export function KeyWords({ a, explorer }: { a: Approval; explorer: string }) {

@@ -6,8 +6,11 @@
 //   known    a direct question to the network about every app seen holding approvals lately. This
 //            is the one that finds older approvals an app sent on the wallet's behalf.
 // Then each pair found is read from the ledger, so only what is still open counts.
+//
+// A fourth question, who else can sign for the wallet, needs no search: see signers.ts.
 import { Address, scValToNative, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { DOLLARS, LEDGER_SECONDS, ON_MAINNET, type Pair as Known, type Place } from './config';
+import { readSigners, type Signers } from './signers';
 import { ContractError, sv, type Chain } from './soroban';
 
 export type Approval = {
@@ -27,12 +30,20 @@ export type Approval = {
   /** The ledger it ends at, 0 when the token didn't say. */
   untilLedger: number;
 };
-export type Source = 'recent' | 'history' | 'known';
+export type Source = 'signers' | 'recent' | 'history' | 'known';
 /**
  * `failed` searches and `unread` approvals are what this report can't vouch for: the page must say
  * so, because "nothing found" and "couldn't look" are different answers.
  */
-export type Report = { address: string; approvals: Approval[]; failed: Source[]; unread: number; historyCut: boolean };
+export type Report = {
+  address: string;
+  approvals: Approval[];
+  /** Missing for a contract, for an address that is not on the ledger, and when it could not be read. */
+  signers?: Signers;
+  failed: Source[];
+  unread: number;
+  historyCut: boolean;
+};
 
 type Pair = Known & { until?: number };
 const DAY = 86_400_000;
@@ -289,14 +300,16 @@ export async function findApprovals(address: string, onDone: (s: Source) => void
       onDone(s);
     }
   };
-  const [events, past, known] = again
-    ? [again, { pairs: [], cut: false }, await readEntries(place, place.known, address)]
+  const whoSigns = async () => (address[0] === 'G' ? (await readSigners(chain, [address])).signers.get(address) : undefined);
+  const [signers, events, past, known] = again
+    ? await Promise.all([whoSigns(), again, { pairs: [], cut: false }, readEntries(place, place.known, address)])
     : await Promise.all([
+        attempt('signers', whoSigns(), undefined),
         attempt('recent', recent(place, address, health), []),
         attempt('history', history(place, address), { pairs: [], cut: false }),
         attempt('known', readEntries(place, place.known, address), []),
       ]);
-  if (failed.length === 3) throw new Error('The network did not answer. Try again in a minute.');
+  if (failed.filter((s) => s !== 'signers').length === 3) throw new Error('The network did not answer. Try again in a minute.');
 
   // The newest end date wins; the ledger has the last word on the amount.
   const pairs = new Map<string, Pair>();
@@ -305,7 +318,7 @@ export async function findApprovals(address: string, onDone: (s: Source) => void
     pairs.set(k, { token: p.token, spender: p.spender, until: Math.max(pairs.get(k)?.until ?? 0, p.until ?? 0) });
   }
   const { approvals, unread } = await readApprovals(place, address, [...pairs.values()], health.latestLedger);
-  return { address, approvals, failed, unread: unread.length, historyCut: past.cut };
+  return { address, approvals, signers, failed, unread: unread.length, historyCut: past.cut };
 }
 
 /** What can be taken right now comes first, dollars before other coins, then the larger amount. */

@@ -4,7 +4,10 @@
 // `approve`, and the wallet signs the whole tree of calls the simulation found. A rogue token can
 // make that tree longer: its `approve` may ask for a transfer of the owner's other coins. So before
 // the wallet sees the transaction, the tree must be exactly the list and nothing else.
-import { Address, Keypair, Networks, scValToNative, TransactionBuilder } from '@stellar/stellar-sdk';
+//
+// Taking another signer off the account is a plain operation with no contract in it, and has a check
+// of its own at the end of this file.
+import { Address, Keypair, Networks, scValToNative, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 
 export type Permit = { token: string; spender: string };
 /**
@@ -41,12 +44,17 @@ function readCall(node: unknown): Call {
   };
 }
 
-/** Everything the owner would sign for in this transaction. */
-export function readRequest(txXdr: string, passphrase: string): Call[] {
+function open(txXdr: string, passphrase: string) {
   const tx = TransactionBuilder.fromXDR(txXdr, passphrase);
   if ('innerTransaction' in tx) throw new UnsafeRequest('the transaction is wrapped in another one.');
-  if (tx.operations.length !== 1) throw new UnsafeRequest('the transaction does more than one thing.');
   if (BigInt(tx.fee) > mostFee(passphrase)) throw new UnsafeRequest('the network fee is far too high.');
+  return tx;
+}
+
+/** Everything the owner would sign for in this transaction. */
+export function readRequest(txXdr: string, passphrase: string): Call[] {
+  const tx = open(txXdr, passphrase);
+  if (tx.operations.length !== 1) throw new UnsafeRequest('the transaction does more than one thing.');
   const op = tx.operations[0];
   if (op.type !== 'invokeHostFunction') throw new UnsafeRequest('the transaction is not a contract call.');
   return (op.auth ?? []).map((a) => readCall(get(a, 'rootInvocation')));
@@ -111,4 +119,40 @@ export function assertOnlyLowers(txXdr: string, passphrase: string, latchkey: st
   const [c] = root.inner;
   const right = root.inner.length === 1 && c.contract === permit.token && c.args[1] === permit.spender && isApprove(c, owner, keep, until);
   if (!right) throw new UnsafeRequest('the token asks for more than a lower limit.');
+}
+
+// ───────────── signers of the account ─────────────
+
+type Weight = { key: string; weight: number };
+
+/** Reads a transaction that sets the weight of signers on the owner's account, and does nothing else at all. */
+function readWeights(txXdr: string, passphrase: string, owner: string): Weight[] {
+  const tx = open(txXdr, passphrase);
+  if (tx.source !== owner) throw new UnsafeRequest('it is about another account.');
+  return tx.operations.map((op) => {
+    // The same operation can lock the owner out, or raise what a payment takes: only `signer` may be set.
+    const set = Object.entries(op).filter(([, v]) => v !== undefined).map(([k]) => k).sort().join();
+    if (op.type !== 'setOptions' || set !== 'signer,type') throw new UnsafeRequest('it does more than change a signer.');
+    const s = op.signer as unknown as Record<string, unknown>;
+    const key =
+      s.ed25519PublicKey ? String(s.ed25519PublicKey)
+      : s.preAuthTx ? StrKey.encodePreAuthTx(s.preAuthTx as never)
+      : s.sha256Hash ? StrKey.encodeSha256Hash(s.sha256Hash as never)
+      : String(s.ed25519SignedPayload);
+    return { key, weight: Number(s.weight) };
+  });
+}
+
+/** Throws unless the request takes exactly these signers off the owner's account. */
+export function assertOnlyRemoves(txXdr: string, passphrase: string, owner: string, keys: string[]) {
+  const asked = readWeights(txXdr, passphrase, owner);
+  const right = keys.length > 0 && asked.length === keys.length && asked.every((a, i) => a.key === keys[i] && a.weight === 0);
+  if (!right) throw new UnsafeRequest('it is not the removal this page asked for.');
+}
+
+/** Throws unless the request adds this one signer, on testnet. The site never adds one on mainnet. */
+export function assertOnlyAddsOnTestnet(txXdr: string, passphrase: string, owner: string, key: string) {
+  if (passphrase !== Networks.TESTNET) throw new UnsafeRequest('a signer is only ever added on testnet.');
+  const [a, ...more] = readWeights(txXdr, passphrase, owner);
+  if (more.length || a?.key !== key || a.weight !== 1) throw new UnsafeRequest('it is not the signer this page asked for.');
 }

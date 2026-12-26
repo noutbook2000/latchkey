@@ -12,7 +12,18 @@ export type RingKey = {
   turning?: boolean;
   /** The address it is cut from, when that is not its id. */
   cut?: string;
+  /** It opens everything: another signer of the wallet. */
+  crown?: boolean;
 };
+
+const MOST = 9;
+/** The keys of one wallet, as many as fit. Those with a crown hang in the middle, where the eye goes. */
+export function hang(signers: RingKey[], apps: RingKey[]): RingKey[] {
+  const crowns = signers.slice(0, MOST).map((k) => ({ ...k, crown: true }));
+  const rest = apps.slice(0, MOST - crowns.length);
+  const half = Math.floor(rest.length / 2);
+  return [...rest.slice(0, half), ...crowns, ...rest.slice(half)];
+}
 
 const R = 118;
 const CY = 30;
@@ -139,11 +150,13 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
     wake.current();
   });
 
+  // The neighbours of a crown must not cover it.
+  const drawn = keys.map((k, i) => ({ k, i })).sort((a, b) => Number(!!a.k.crown) - Number(!!b.k.crown));
   const labels = keys.filter((k) => k.label && !k.gone).map((k) => k.label).join(', ');
   return (
     <svg ref={svg} className={className} {...(labels ? { role: 'img', 'aria-label': `On the key ring: ${labels}` } : { 'aria-hidden': true })} viewBox="-330 -110 660 560" overflow="visible">
       <path d={`M0 ${CY - R}V${TOP}`} stroke={cord} strokeWidth="12" />
-      {keys.map((k, i) => {
+      {drawn.map(({ k, i }) => {
         const t = (place(i) * Math.PI) / 180;
         return (
           <g key={k.id} data-key={k.id} transform={`translate(${R * Math.sin(t)} ${CY + R * Math.cos(t)})`}>
@@ -156,7 +169,7 @@ export function Ring({ keys, ground, cord = COLOR.ink, active, onHover, classNam
               onPointerEnter={() => onHover?.(k.id)}
               onPointerLeave={() => onHover?.(null)}
             >
-              <KeyArt seed={k.cut ?? k.id} ground={ground} />
+              <KeyArt seed={k.cut ?? k.id} ground={ground} crown={k.crown} />
             </g>
           </g>
         );

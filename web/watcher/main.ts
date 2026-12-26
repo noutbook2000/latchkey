@@ -3,7 +3,7 @@
 // .keys/watcher.jwk, which npm run watch:new makes and git ignores.
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
-import { importKey, NETWORKS, post, readList } from './network';
+import { importKey, marker, NETWORKS, post, readList } from './network';
 import { Watcher, type State } from './watcher';
 
 const { values } = parseArgs({ options: { for: { type: 'string', default: '3300' }, state: { type: 'string' } } });
@@ -12,7 +12,7 @@ const log = (line: string) => console.log(`${new Date().toISOString().slice(11, 
 
 const jwk = process.env.WATCHER_KEY || fs.readFileSync('../.keys/watcher.jwk', 'utf8');
 const state: State = values.state && fs.existsSync(values.state) ? JSON.parse(fs.readFileSync(values.state, 'utf8')) : {};
-const watcher = new Watcher({ networks: NETWORKS, list: readList(await importKey(jwk)), post, log }, state);
+const watcher = new Watcher({ networks: NETWORKS, list: readList(await importKey(jwk)), mark: await marker(jwk), post, log }, state);
 
 log(`watching for ${values.for} s, ${Object.keys(state).length ? 'from where the last run stopped' : 'from 15 minutes ago'}`);
 let rounds = 0;

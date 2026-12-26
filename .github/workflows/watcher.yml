@@ -1,8 +1,8 @@
 # Runs the watcher, so alerts go out when nobody has the site open. It reads the networks, signs
 # nothing and holds no coins. GitHub starts a scheduled run every 40 to 60 minutes in practice, so
 # each one watches for 55 minutes and the next one queues behind it.
-# WATCHER_KEY opens the sealed watch list. Where the last run stopped is kept in the cache: ledger
-# numbers only, no wallets and no topics.
+# WATCHER_KEY opens the sealed watch list. The cache keeps where the last run stopped, as ledger numbers,
+# and which signers it has seen, as marks that only this key can match to a wallet. No addresses and no topics.
 name: watcher
 
 on:

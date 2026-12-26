@@ -2,6 +2,7 @@
 import { TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
 import { approveEvents, assetContracts, patiently, readApprovals, type Approve, type Health } from '../src/lib/approvals';
 import { ON_MAINNET, ON_TESTNET, TESTNET, type Place } from '../src/lib/config';
+import { readSigners } from '../src/lib/signers';
 import { LIST, NTFY, sealedIn, unseal } from '../src/lib/watchlist';
 import type { Post } from './message';
 import type { Listed, Network } from './watcher';
@@ -33,6 +34,7 @@ function network(name: Network['name'], place: Place): Network {
       if (!own.has(token)) own.set(token, (await assetContracts(place, [token])).has(token));
       return own.get(token)!;
     },
+    signers: (addresses) => readSigners(place.chain, addresses),
   };
 }
 export const NETWORKS = [network('mainnet', ON_MAINNET), network('testnet', ON_TESTNET)];
@@ -64,6 +66,13 @@ export async function post(p: Post) {
     signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) throw new Error(`ntfy answered ${r.status}`);
+}
+
+/** Turns text into a mark that only the holder of the watcher's key can make, or match to a wallet. */
+export async function marker(jwk: string) {
+  const raw = new TextEncoder().encode(`latchkey signers ${JSON.parse(jwk).d}`);
+  const key = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return async (text: string) => Buffer.from(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))).toString('base64url').slice(0, 22);
 }
 
 export const importKey = (jwk: string) =>

@@ -130,7 +130,7 @@ function Setup({ address }: { address: string }) {
             </p>
           )}
           <p className="lead after">
-            When an app gets a key to {shortAddress(address)}, your phone gets a message, usually within a minute. On mainnet and on testnet. Free, with no email and no phone
+            When an app gets a key to {shortAddress(address)}, or somebody new can sign for it, your phone gets a message, usually within a minute. On mainnet and on testnet. Free, with no email and no phone
             number.
           </p>
           <button className="btn after" onClick={() => list({ address, topic: newTopic() })}>

@@ -1,9 +1,11 @@
-// What a wallet can do with its keys: take them back, and on testnet also lower one. Every request
+// What a wallet can do with its keys: take them back, take other signers off the account, and on
+// testnet also lower one. Every request
 // goes through the guard before the wallet sees it, and once more when the wallet hands it back.
-import { Keypair, xdr } from '@stellar/stellar-sdk';
+import { Keypair } from '@stellar/stellar-sdk';
 import { ON_MAINNET, ON_TESTNET, TESTNET, testnet, type Place } from './config';
-import { assertOnlyApproves, assertOnlyCloses, assertOnlyLowers, assertSigned, UnsafeRequest, type Permit } from './guard';
-import { CantPay, ContractError, invoke, prepare, sv, type Signer } from './soroban';
+import { assertOnlyAddsOnTestnet, assertOnlyApproves, assertOnlyCloses, assertOnlyLowers, assertOnlyRemoves, assertSigned, UnsafeRequest, type Permit } from './guard';
+import { readSigners, weightOf } from './signers';
+import { CantPay, ContractError, invoke, NeedsOthers, prepare, prepareClassic, submit, sv, type Signer } from './soroban';
 
 /** Most keys one signature can take back (the contract's own limit). */
 export const MOST_AT_ONCE = 20;
@@ -103,12 +105,33 @@ export async function giveKey(signer: Signer, spender: string, amount: bigint) {
   return invoke(testnet, safe, TESTNET.token, 'approve', [sv.addr(signer.address), sv.addr(spender), sv.i128(amount), sv.u32(until)]);
 }
 
-/** Whether this address is on testnet. Without that it can't send anything. */
-export async function isFunded(address: string) {
-  const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrAccountId() }));
-  const r = await testnet.call<{ entries?: unknown[] }>('getLedgerEntries', { keys: [key.toXDR('base64')] });
-  return (r.entries ?? []).length > 0;
+/** Why the wallet's own key can't take a signer off: others have to sign too, or the wallet would lock. */
+export class NotYoursAlone extends Error {}
+
+/**
+ * Takes these signers off the account, all with one signature. A plain Stellar operation, so it works
+ * the same on mainnet. The weights are read again first: without the others the wallet's own key has
+ * to be enough for everything, or nobody could use the wallet again.
+ */
+export async function removeSigners(signer: Signer, keys: string[], place: Place) {
+  const now = (await readSigners(place.chain, [signer.address])).signers.get(signer.address);
+  if (!now) throw new CantPay('missing');
+  if (!now.ownDecides) throw new NotYoursAlone('Your key alone can’t do that any more. Nothing was signed.');
+  const safe = guarded(signer, (x, p) => assertOnlyRemoves(x, p, signer.address, keys));
+  const request = await prepareClassic(place.chain, signer.address, keys.map((k) => weightOf(k, 0)));
+  return submit(place.chain, await safe.sign(request, place.passphrase));
 }
+
+/** Makes a stranger a second owner of a testnet wallet, to practise on. Its secret key is thrown away right here. */
+export async function addStranger(signer: Signer) {
+  const stranger = Keypair.random().publicKey();
+  const safe = guarded(signer, (x, p) => assertOnlyAddsOnTestnet(x, p, signer.address, stranger));
+  const request = await prepareClassic(testnet, signer.address, [weightOf(stranger, 1)]);
+  return { stranger, hash: (await submit(testnet, await safe.sign(request, testnet.passphrase))).hash };
+}
+
+/** Whether this address is on testnet. Without that it can't send anything. */
+export const isFunded = async (address: string) => (await readSigners(testnet, [address])).signers.has(address);
 
 /** Free testnet XLM. */
 export async function fund(address: string) {
@@ -127,7 +150,8 @@ export function toUnits(text: string, decimals: number): bigint | null {
 /** What went wrong, in words the visitor can act on. */
 export function explain(e: unknown): string {
   const m = e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e);
-  if (e instanceof UnsafeRequest) return m;
+  if (e instanceof UnsafeRequest || e instanceof NotYoursAlone) return m;
+  if (e instanceof NeedsOthers) return 'This wallet needs more signatures than yours, so nothing changed.';
   if (e instanceof CantPay) {
     return e.why === 'missing'
       ? 'This wallet is not on the ledger, so it can’t send a transaction. Send it a little XLM first.'

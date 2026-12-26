@@ -1,6 +1,7 @@
 // npm test. The alerts: who is watched stays sealed, nothing is lost when a server is down, and a
 // stranger can neither silence them nor speak through them.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { Account, Asset, Keypair, nativeToScVal, TransactionBuilder, xdr, type Transaction } from '@stellar/stellar-sdk';
 import { readApprove, type Approval, type Approve } from '../src/lib/approvals';
@@ -8,7 +9,8 @@ import { TESTNET } from '../src/lib/config';
 import { entryOperations, newTopic, seal, sealedIn, unseal } from '../src/lib/watchlist';
 import type { Post } from '../watcher/message';
 import { Watcher, type Listed, type Network, type State } from '../watcher/watcher';
-import { APP, owner, USDC } from './requests';
+import { weigh, type Signers } from '../src/lib/signers';
+import { APP, owner, thief, USDC } from './requests';
 
 // ───────────── the sealed list ─────────────
 
@@ -74,7 +76,7 @@ const allows = (more: Partial<Approval> = {}): Approval => ({
 
 /** A watcher on networks that say what the test wants. */
 function setup(state?: State, entries: Partial<Listed>[] = [{}]) {
-  const say = { events: [] as Approve[], latest: 1_000, look: allows() as Approval | 'closed' | 'unread', ntfy: true, down: false };
+  const say = { events: [] as Approve[], latest: 1_000, look: allows() as Approval | 'closed' | 'unread', ntfy: true, down: false, signers: new Map<string, Signers>(), ledger: 1_000, noPostTo: '' };
   const posts: Post[] = [];
   const log: string[] = [];
   const list = entries.map((e, i): Listed => ({ address: owner, topic: 'lk-mine', on: true, at: 0, place: String(100 + i), ...e }));
@@ -87,13 +89,18 @@ function setup(state?: State, entries: Partial<Listed>[] = [{}]) {
       return say.look;
     },
     isOwnAsset: async (t) => t === USDC,
+    signers: async (asked) => {
+      assert.ok(asked.every((a) => a[0] === 'G'), 'a contract has no account to read');
+      return { signers: new Map([...say.signers].filter(([w]) => live && asked.includes(w))), ledger: say.ledger };
+    },
   });
   const watcher = new Watcher(
     {
       networks: [net('mainnet', true), net('testnet', false)],
+      mark: async (text) => createHash('sha256').update(text).digest('hex'),
       list: async (after) => list.filter((x) => !after || BigInt(x.place) > BigInt(after)),
       post: async (p) => {
-        if (!say.ntfy) throw new Error(`ntfy refused ${p.topic}`);
+        if (!say.ntfy || p.topic === say.noPostTo) throw new Error(`ntfy refused ${p.topic}`);
         posts.push(p);
       },
       log: (l) => log.push(l),
@@ -214,9 +221,124 @@ test('a stopped entry gets nothing more, and stops nobody else', async () => {
   assert.deepEqual(posts.map((p) => p.topic), ['lk-other']);
 });
 
+// other signers
+const alone = weigh([1, 0, 0, 0], []);
+const withThief = (weight = 1) => weigh([1, 0, weight > 1 ? 1 : 2, 1], [{ key: thief, weight }]);
+const joined = () => new Map([[owner, weigh([1, 0, 0, 0], [{ key: thief, weight: 1 }])]]);
+
+test('a new signer rings once, and says who it is and what it can do', async () => {
+  const { watcher, say, posts } = setup();
+  say.signers = new Map([[owner, alone]]);
+  await watcher.pass();
+  assert.equal(posts.length, 0);
+  say.signers = joined();
+  await watcher.pass();
+  await watcher.pass();
+  assert.equal(posts.length, 1);
+  assert.deepEqual([posts[0].topic, posts[0].priority, posts[0].title], ['lk-mine', 5, 'Your wallet has a new owner']);
+  assert.match(posts[0].message, /^\w{4}…\w{4} can now sign for \w{4}…\w{4}\. One signature of it can take everything, .* take it off in Latchkey now\.$/);
+  assert.equal(posts[0].actions![0].url, `https://explorer/mainnet/account/${owner}`);
+});
+
+test('a signer that was there before the watch began is not news; one that left and came back is', async () => {
+  const { watcher, say, posts } = setup();
+  say.signers = joined();
+  await watcher.pass();
+  assert.equal(posts.length, 0);
+  say.signers = new Map([[owner, alone]]);
+  await watcher.pass();
+  say.signers = joined();
+  await watcher.pass();
+  assert.equal(posts.length, 1);
+});
+
+test('a signer rings again when it could not pay alone and now can, but not the other way round', async () => {
+  const { watcher, say, posts } = setup();
+  for (const s of [alone, withThief(1), withThief(5), withThief(1)]) {
+    say.signers = new Map([[owner, s]]);
+    await watcher.pass();
+  }
+  assert.equal(posts.length, 2);
+  assert.match(posts[0].message, /can’t move coins alone/);
+  assert.match(posts[1].message, /can take everything/);
+});
+
+test('a thief who took the owner’s power away is told as it is', async () => {
+  const { watcher, say, posts } = setup();
+  say.signers = new Map([[owner, alone]]);
+  await watcher.pass();
+  say.signers = new Map([[owner, weigh([1, 10, 10, 10], [{ key: thief, weight: 10 }])]]);
+  await watcher.pass();
+  assert.match(posts[0].message, /your key can’t take it off alone any more, so send nothing more to this wallet/);
+});
+
+test('a signer added between two runs, or while ntfy was down, still rings, once for each phone', async () => {
+  const two = [{}, { topic: 'lk-other' }];
+  const first = setup(undefined, two);
+  first.say.signers = new Map([[owner, alone]]);
+  await first.watcher.pass();
+  const second = setup(JSON.parse(JSON.stringify(first.watcher.state)), two);
+  second.say.signers = joined();
+  second.say.ntfy = false;
+  await second.watcher.pass();
+  const third = setup(JSON.parse(JSON.stringify(second.watcher.state)), two);
+  third.say.signers = joined();
+  await third.watcher.pass();
+  await third.watcher.pass();
+  assert.deepEqual(third.posts.map((p) => p.topic).sort(), ['lk-mine', 'lk-other']);
+});
+
+test('when only one of two phones could be told, the other one is told later, and the first not again', async () => {
+  const { watcher, say, posts } = setup(undefined, [{}, { topic: 'lk-other' }]);
+  say.signers = new Map([[owner, alone]]);
+  await watcher.pass();
+  Object.assign(say, { signers: joined(), noPostTo: 'lk-other' });
+  await watcher.pass();
+  await watcher.pass();
+  assert.deepEqual(posts.map((p) => p.topic), ['lk-mine']);
+  say.noPostTo = '';
+  await watcher.pass();
+  assert.deepEqual(posts.map((p) => p.topic), ['lk-mine', 'lk-other']);
+});
+
+test('a contract on the list does not keep the accounts from being watched', async () => {
+  const { watcher, say, posts } = setup(undefined, [{ address: APP, topic: 'lk-other' }, {}]);
+  say.signers = new Map([[owner, alone]]);
+  await watcher.pass();
+  say.signers = joined();
+  await watcher.pass();
+  assert.deepEqual(posts.map((p) => p.topic), ['lk-mine']);
+});
+
+test('an answer from a server that is behind changes nothing', async () => {
+  const { watcher, say, posts } = setup();
+  say.signers = new Map([[owner, alone]]);
+  await watcher.pass();
+  Object.assign(say, { signers: joined(), ledger: 1_005 });
+  await watcher.pass();
+  Object.assign(say, { signers: new Map([[owner, alone]]), ledger: 1_003 });
+  await watcher.pass();
+  Object.assign(say, { signers: joined(), ledger: 1_006 });
+  await watcher.pass();
+  assert.equal(posts.length, 1);
+});
+
+test('what is kept between runs names no wallet and no signer, and forgets wallets nobody watches', async () => {
+  const { watcher, say, list } = setup();
+  say.signers = joined();
+  await watcher.pass();
+  const kept = JSON.stringify(watcher.state);
+  assert.ok(!kept.includes(owner) && !kept.includes(thief) && !kept.includes('lk-'));
+  assert.equal(Object.keys(watcher.state.signers!.mainnet!).length, 1);
+  list.push({ ...list[0], address: Keypair.random().publicKey(), topic: 'lk-other', place: '200' }, { ...list[0], on: false, place: '201' });
+  await watcher.pass();
+  assert.deepEqual(watcher.state.signers!.mainnet, {});
+});
+
 test('the log never names a wallet or a topic', async () => {
   const { watcher, say, log } = setup(undefined, [{ at: Date.now() }]);
   say.events = [event()];
+  say.signers = joined();
   for (const [ntfy, down] of [[false, false], [true, true], [true, false]]) {
     Object.assign(say, { ntfy, down });
     await watcher.pass();

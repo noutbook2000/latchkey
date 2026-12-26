@@ -33,6 +33,7 @@ export function Home() {
       </section>
       <Story />
       <Network />
+      <Crown />
       <Alerts />
       <Inside />
       <Close />
@@ -124,6 +125,29 @@ function Network() {
   );
 }
 
+/** The other kind of key: a signer of the account. It hangs alone, and swings in when the section arrives. */
+function Crown() {
+  const [ref, on] = useOnScreen();
+  return (
+    <section className="crown" ref={ref}>
+      <Ring key={on ? 'in' : 'out'} className="crown-ring" ground="var(--ink)" cord="var(--paper)" keys={on ? [{ id: 'crown', cut: HERO[2].id, tone: 'red', crown: true }] : []} />
+      <h2>
+        One key
+        <br />
+        opens
+        <br />
+        everything.
+      </h2>
+      <div className="crown-foot">
+        <p>Another signer on your account can be a second owner: one signature takes it all. Latchkey puts a crown on that key, so you can’t miss it.</p>
+        <a className="btn plain" href="#/check">
+          Is it only yours?
+        </a>
+      </div>
+    </section>
+  );
+}
+
 /** True while most of a section is on the screen. */
 function useOnScreen() {
   const ref = useRef<HTMLElement>(null);
@@ -158,7 +182,7 @@ function Alerts() {
         </div>
         <blockquote>
           <b>Swap app has a key to your wallet</b>
-          It can take up to 5,000 USDC from GABC…WXYZ until January 21, 2027. If you did not mean this, cancel the approval or move your coins now.
+          It can take up to 5,000 USDC from GABC…WXYZ until January 21, 2027. If you did not mean this, take the key back in Latchkey now.
         </blockquote>
       </div>
     </section>
